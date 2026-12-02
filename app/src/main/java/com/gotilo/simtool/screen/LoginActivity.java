@@ -1,9 +1,15 @@
 package com.gotilo.simtool.screen;
 
 import android.Manifest;
+import android.app.KeyguardManager;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -27,6 +33,7 @@ import com.gotilo.simtool.R;
 import com.gotilo.simtool.api.ApiCaller;
 import com.gotilo.simtool.model.ForgotPasswordModel;
 import com.gotilo.simtool.model.LoginModel;
+import com.gotilo.simtool.service.MyAdminReceiver;
 import com.gotilo.simtool.utils.DataPref;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -55,12 +62,15 @@ public class LoginActivity extends AppCompatActivity {
             setContentView(R.layout.activity_login);
 
             DataPref dataPref = new DataPref(this);
+            if (dataPref.isPlanExpired()) {
+                dataPref.setAppLockActive(false);
+                dataPref.setKioskLocked(false);
+                dataPref.saveUid("");
+            }
+
             if (dataPref.getUid() != null && !dataPref.getUid().isEmpty()) {
-                // User is already logged in! Skip this screen.
-                Intent intent = new Intent(this, DashboardActivity.class);
-                startActivity(intent);
-                finish();
-                return; // Stop loading the login screen
+                navigateAfterAuth(dataPref);
+                return;
             }
 
             // Initialize Views
@@ -156,31 +166,43 @@ public class LoginActivity extends AppCompatActivity {
     private void showForgotPasswordDialog() {
         String enteredEmail = etEmail.getText().toString().trim();
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Reset Password");
-        builder.setMessage("Enter your registered email address. A password reset notification will be sent to the Master Admin.");
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_forgot_password);
+        dialog.setCancelable(true);
 
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        input.setPadding(50, 40, 50, 40);
+        TextInputLayout tilResetEmail = dialog.findViewById(R.id.tilResetEmail);
+        EditText etResetEmail = dialog.findViewById(R.id.etResetEmail);
+        Button btnCancel = dialog.findViewById(R.id.btnResetCancel);
+        Button btnSubmit = dialog.findViewById(R.id.btnResetSubmit);
 
         if (!TextUtils.isEmpty(enteredEmail)) {
-            input.setText(enteredEmail);
-            input.setSelection(enteredEmail.length());
+            etResetEmail.setText(enteredEmail);
+            etResetEmail.setSelection(enteredEmail.length());
         }
-        builder.setView(input);
 
-        builder.setPositiveButton("Submit", (dialog, which) -> {
-            String email = input.getText().toString().trim();
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+
+        btnSubmit.setOnClickListener(v -> {
+            String email = etResetEmail.getText().toString().trim();
             if (TextUtils.isEmpty(email) || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                Toast.makeText(LoginActivity.this, "Please enter a valid email address", Toast.LENGTH_SHORT).show();
+                tilResetEmail.setError("Please enter a valid email address");
                 return;
             }
+            tilResetEmail.setError(null);
+            dialog.dismiss();
             performPasswordReset(email);
         });
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
 
-        builder.show();
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+        }
     }
 
     private void performPasswordReset(String email) {
@@ -275,8 +297,6 @@ public class LoginActivity extends AppCompatActivity {
 
                     prefs.saveUid(response.body().getUid());
                     prefs.saveEmail(email);
-
-                    // 👇 FIX: SAVE THE FCM TOKEN AND DEVICE ID TO LOCAL PREFS
                     prefs.saveFcmToken(fcmToken);
                     prefs.saveDeviceId(deviceId);
 
@@ -286,13 +306,25 @@ public class LoginActivity extends AppCompatActivity {
                         }
                     }
 
+                    // Save 1-year expiry timestamp
+                    long oneYearMs = 365L * 24 * 60 * 60 * 1000;
+                    long expiresAt = (response.body().getUserData() != null && response.body().getUserData().getExpiresAt() != null)
+                            ? response.body().getUserData().getExpiresAt()
+                            : (System.currentTimeMillis() + oneYearMs);
+                    prefs.saveExpiresAt(expiresAt);
+
+                    boolean isPrivatized = response.body().getUserData() != null
+                            && response.body().getUserData().isPasswordPrivatized();
+                    prefs.setPasswordPrivatized(isPrivatized);
+
                     Toast.makeText(LoginActivity.this, "Login Successful!", Toast.LENGTH_SHORT).show();
-                    startActivity(new Intent(LoginActivity.this, DashboardActivity.class));
-                    finish();
+                    navigateAfterAuth(prefs);
 
                 } else {
                     String backendError = parseBackendError(response);
-                    if (backendError.toLowerCase().contains("email") || backendError.toLowerCase().contains("user")) {
+                    if (backendError.toLowerCase().contains("expired")) {
+                        showPlanExpiredModal();
+                    } else if (backendError.toLowerCase().contains("email") || backendError.toLowerCase().contains("user")) {
                         tilEmail.setError(backendError);
                     } else if (backendError.toLowerCase().contains("password") || backendError.toLowerCase().contains("credentials")) {
                         tilPassword.setError(backendError);
@@ -310,9 +342,94 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
-    /**
-     * Helper method to extract the actual error message sent from your API Backend.
-     */
+    private void navigateAfterAuth(DataPref prefs) {
+        if (!areAllMandatoryPermissionsGranted()) {
+            startActivity(new Intent(LoginActivity.this, PermissionActivity.class));
+        } else if (!prefs.isPasswordPrivatized()) {
+            startActivity(new Intent(LoginActivity.this, ChangePasswordActivity.class));
+        } else {
+            startActivity(new Intent(LoginActivity.this, DashboardActivity.class));
+        }
+        finish();
+    }
+
+    private boolean areAllMandatoryPermissionsGranted() {
+        // 1. Standard Permissions
+        boolean hasStandard = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                hasStandard = false;
+            }
+        }
+        if (!hasStandard) return false;
+
+        // 2. SMS Permissions
+        boolean hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
+        if (!hasSms) return false;
+
+        // 3. Overlay Permission
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            return false;
+        }
+
+        // 4. Battery Optimization
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                return false;
+            }
+        }
+
+        // 5. Device Admin
+        DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
+        ComponentName adminComponent = new ComponentName(this, MyAdminReceiver.class);
+        if (dpm == null || !dpm.isAdminActive(adminComponent)) {
+            return false;
+        }
+
+        // 6. Lock Screen Security
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null && !km.isDeviceSecure()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private void showPlanExpiredModal() {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_plan_expired);
+        dialog.setCancelable(true);
+
+        TextView tvSupportPhone = dialog.findViewById(R.id.tvSupportPhone);
+        com.google.android.material.button.MaterialButton btnCallNow = dialog.findViewById(R.id.btnCallNow);
+        com.google.android.material.button.MaterialButton btnCloseExpired = dialog.findViewById(R.id.btnCloseExpired);
+
+        btnCloseExpired.setText("Close");
+
+        View.OnClickListener openDialer = v -> {
+            Intent dialIntent = new Intent(Intent.ACTION_DIAL);
+            dialIntent.setData(android.net.Uri.parse("tel:9714818835"));
+            startActivity(dialIntent);
+        };
+
+        tvSupportPhone.setOnClickListener(openDialer);
+        btnCallNow.setOnClickListener(openDialer);
+        btnCloseExpired.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+        }
+    }
     private String parseBackendError(Response<?> response) {
         try {
             if (response.errorBody() != null) {

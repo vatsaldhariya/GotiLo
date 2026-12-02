@@ -118,6 +118,7 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <!-- INPUT: Password -->
+            <!-- INPUT: Password -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilLoginPassword"
                 style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
@@ -132,6 +133,7 @@
                 app:boxStrokeColor="#8B5CF6"
                 app:boxStrokeWidth="1dp"
                 app:boxStrokeWidthFocused="2dp"
+                app:errorIconDrawable="@null"
                 app:hintTextColor="#8B5CF6"
                 app:passwordToggleEnabled="true"
                 app:passwordToggleTint="#64748B"

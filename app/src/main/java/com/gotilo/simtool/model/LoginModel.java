@@ -24,10 +24,8 @@ public class LoginModel {
     @SerializedName("userData")
     private UserData userData;
 
-    // 1. Empty Constructor
     public LoginModel() {}
 
-    // 2. Updated Constructor for sending data to backend
     public LoginModel(String email, String password, String fcmToken, String deviceId) {
         this.email = email;
         this.password = password;
@@ -35,14 +33,10 @@ public class LoginModel {
         this.deviceId = deviceId;
     }
 
-    // Getters
     public String getMessage() { return message; }
     public String getUid() { return uid; }
     public UserData getUserData() { return userData; }
 
-    // ==========================================
-    // INNER CLASS: Matches the "userData" JSON block
-    // ==========================================
     public static class UserData {
         @SerializedName("deviceId")
         private String deviceId;
@@ -50,9 +44,14 @@ public class LoginModel {
         @SerializedName("email")
         private String email;
 
-        // 👇 ADDED THIS: Now Retrofit can read the user's name from the database!
         @SerializedName("name")
         private String name;
+
+        @SerializedName("isPasswordPrivatized")
+        private Boolean isPasswordPrivatized;
+
+        @SerializedName("expiresAt")
+        private Long expiresAt;
 
         public String getDeviceId() {
             return deviceId;
@@ -62,9 +61,16 @@ public class LoginModel {
             return email;
         }
 
-        // 👇 ADDED THIS: Getter for the name
         public String getName() {
             return name;
+        }
+
+        public boolean isPasswordPrivatized() {
+            return isPasswordPrivatized != null && isPasswordPrivatized;
+        }
+
+        public Long getExpiresAt() {
+            return expiresAt;
         }
     }
 }

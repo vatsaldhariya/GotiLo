@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#08080F"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:id="@+id/mainLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <!-- Header Section -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.12"
+            android:text="USER AGREEMENT"
+            android:textColor="#8B5CF6"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Security &amp; Consent."
+            android:textColor="#FFFFFF"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="16dp"
+            android:text="Please read how GotiLo works and protects your device before continuing."
+            android:textColor="#9CA3AF"
+            android:textSize="14sp" />
+
+        <!-- Scrollable Agreement Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            app:cardBackgroundColor="#12121D"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeColor="#27273A"
+            app:strokeWidth="1dp">
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fadeScrollbars="false"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Section 1 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="1. About GotiLo (Who We Are)"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="GotiLo is a mobile anti-theft and device recovery application designed to help you locate, secure, and recover your smartphone if it is lost or stolen."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                    <!-- Section 2 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="2. What GotiLo Does on Your Device"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="Controlled by you through gotilomyphone.xyz, GotiLo provides:\n• Live &amp; Last Location Tracking via GPS.\n• Remote Camera &amp; Audio Capture (front/rear photos, videos, and mic audio).\n• Automatic Theft Alerts: Captures location, photos, video, and audio if someone restarts the phone or removes/changes the SIM card.\n• Remote Alarm, App Lock &amp; Full Device Lock.\n• Offline SMS Commands (GOTILO_ALRAM &amp; GOTILO_LOCATION) to ring the phone or get location without internet.\n• Lock Screen Protection: Blocks the status bar and prevents switching off the phone from the lock screen."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                    <!-- Section 3 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="3. Permissions &amp; Banking App Notice"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="To protect your phone in the background, GotiLo requires Location, Camera, Microphone, SMS, Display Over Other Apps, Battery Optimization, and Accessibility Service permissions.\n\nImportant Note on Banking Apps: Because GotiLo uses the Accessibility Service, some banking or payment apps may show a security warning or conflict. If this happens, temporarily turn OFF GotiLo's Accessibility Service in your phone settings, complete your banking task, and turn the Accessibility Service back ON afterward."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                    <!-- Section 4 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="4. No Personal Data Storage &amp; No Liability for Data Loss"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="GotiLo does not carry, back up, or store your personal device data (such as personal files, gallery, or messages). We are not responsible for any data loss that occurs on your device under any circumstances."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                    <!-- Section 5 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="5. Collected Recovery Data &amp; Misuse Disclaimer"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="14dp"
+                        android:lineSpacingExtra="3dp"
+                        android:text="Any recovery data collected by GotiLo (such as location, photos, videos, and audio) is strictly for locating your lost or stolen device. You are solely responsible for how you use and protect this data. GotiLo is not responsible for any misuse of the collected data."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                    <!-- Section 6 -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="6. Your Responsibility"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="4dp"
+                        android:text="• You confirm you are the rightful owner of this device (or have the owner's full permission).\n• You agree to use GotiLo only for legal, personal device protection.\n• You are responsible for keeping your GotiLo login credentials secure."
+                        android:textColor="#B0B3C6"
+                        android:textSize="13sp" />
+
+                </LinearLayout>
+            </ScrollView>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Bottom Consent Checkbox -->
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/cbAgree"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:paddingStart="6dp"
+            android:text="I have read and agree to the GotiLo User Agreement, including the Accessibility notice and data disclaimers."
+            android:textColor="#E5E7EB"
+            android:textSize="13sp"
+            app:buttonIconTint="#FFFFFF"
+            app:buttonTint="#8B5CF6" />
+
+        <!-- Continue Button -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnContinue"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="12dp"
+            android:alpha="0.4"
+            android:enabled="false"
+            android:text="ACCEPT &amp; CONTINUE TO LOGIN"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:backgroundTint="#8B5CF6"
+            app:cornerRadius="12dp" />
+
+    </LinearLayout>
+
+</FrameLayout>

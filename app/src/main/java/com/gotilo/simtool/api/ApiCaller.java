@@ -1,5 +1,6 @@
 package com.gotilo.simtool.api;
 
+import com.gotilo.simtool.model.ChangePasswordModel;
 import com.gotilo.simtool.model.EventModel;
 import com.gotilo.simtool.model.ForgotPasswordModel;
 import com.gotilo.simtool.model.LocationModel;
@@ -58,5 +59,10 @@ public class ApiCaller {
     public void requestPasswordReset(String email, String role, Callback<ForgotPasswordModel> callback) {
         ForgotPasswordModel request = new ForgotPasswordModel(email, role);
         apiService.requestPasswordReset(request).enqueue(callback);
+    }
+
+    public void changePassword(String uid, String newPassword, Callback<ChangePasswordModel> callback) {
+        ChangePasswordModel request = new ChangePasswordModel(uid, newPassword);
+        apiService.changePassword(request).enqueue(callback);
     }
 }

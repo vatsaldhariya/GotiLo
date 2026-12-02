@@ -151,4 +151,25 @@ public class DataPref {
     public Set<String> getBlockedApps() {
         return sharedPreferences.getStringSet("blocked_apps", new HashSet<>());
     }
+
+    public void setPasswordPrivatized(boolean isDone) {
+        sharedPreferences.edit().putBoolean("is_password_privatized", isDone).apply();
+    }
+
+    public boolean isPasswordPrivatized() {
+        return sharedPreferences.getBoolean("is_password_privatized", false);
+    }
+
+    public void saveExpiresAt(long expiresAt) {
+        sharedPreferences.edit().putLong("expires_at", expiresAt).apply();
+    }
+
+    public boolean isPlanExpired() {
+        long expiresAt = getExpiresAt();
+        return expiresAt > 0L && System.currentTimeMillis() > expiresAt;
+    }
+
+    public long getExpiresAt() {
+        return sharedPreferences.getLong("expires_at", 0L);
+    }
 }

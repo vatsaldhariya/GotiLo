@@ -1,6 +1,7 @@
 package com.gotilo.simtool.api;
 
 import com.gotilo.simtool.model.AppBlockRequest;
+import com.gotilo.simtool.model.ChangePasswordModel;
 import com.gotilo.simtool.model.ForgotPasswordModel;
 import com.gotilo.simtool.model.LocationModel;
 import com.gotilo.simtool.model.LoginModel;
@@ -40,4 +41,7 @@ public interface ApiService {
 
     @POST(AppConstants.ENDPOINT_LOGOUT)
     Call<Void> logoutUser(@Body LogoutModel request);
+
+    @POST(AppConstants.ENDPOINT_CHANGE_PASSWORD)
+    Call<ChangePasswordModel> changePassword(@Body ChangePasswordModel request);
 }

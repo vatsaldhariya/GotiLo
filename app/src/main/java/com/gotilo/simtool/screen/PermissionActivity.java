@@ -15,7 +15,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
-import android.view.View;
 import android.widget.Button;
 import android.widget.Toast;
 
@@ -33,13 +32,9 @@ import com.gotilo.simtool.utils.DataPref;
 public class PermissionActivity extends AppCompatActivity {
 
     private android.app.Dialog lockScreenDialog;
-
     private DataPref pref;
     private Button btnStandardPerms, btnSmsPerms, btnOverlayPerm, btnBatteryPerm, btnAppLockerPerm, btnDeviceAdminPerm, btnContinue;
-    private View cardAppSelection;
-    private Button btnSelectApps;
 
-    // Constants for ActivityResult Tracking
     private static final int REQ_CODE_OVERLAY = 2001;
     private static final int REQ_CODE_BATTERY = 2002;
     private static final int REQ_CODE_ACCESSIBILITY = 2003;
@@ -48,8 +43,14 @@ public class PermissionActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_permission);
 
+        // SKIP PERMISSION SCREEN if all mandatory permissions are already enabled
+        if (areAllMandatoryPermissionsGranted()) {
+            navigateToLogin();
+            return;
+        }
+
+        setContentView(R.layout.activity_permission);
         pref = new DataPref(this);
 
         btnStandardPerms = findViewById(R.id.btnStandardPerms);
@@ -59,35 +60,14 @@ public class PermissionActivity extends AppCompatActivity {
         btnAppLockerPerm = findViewById(R.id.btnAppLockerPerm);
         btnDeviceAdminPerm = findViewById(R.id.btnDeviceAdminPerm);
         btnContinue = findViewById(R.id.btnContinue);
-        cardAppSelection = findViewById(R.id.cardAppSelection);
-        btnSelectApps = findViewById(R.id.btnSelectApps);
 
-        // 1. Standard Permissions
         btnStandardPerms.setOnClickListener(v -> requestStandardPermissions());
-
-        // 2. SMS Command Permissions
         btnSmsPerms.setOnClickListener(v -> requestSmsPermissions());
-
-        // 3. Display Over Other Apps (Overlay)
         btnOverlayPerm.setOnClickListener(v -> requestOverlayPermission());
-
-        // 4. Disable Battery Optimization
         btnBatteryPerm.setOnClickListener(v -> requestBatteryPermission());
-
-        // 5. App Locker (Accessibility)
         btnAppLockerPerm.setOnClickListener(v -> requestAccessibilityPermission());
-
-        // Select Apps Screen
-        btnSelectApps.setOnClickListener(v -> {
-            Intent intent = new Intent(PermissionActivity.this, AppSelectionActivity.class);
-            startActivity(intent);
-        });
-
-        // 6. Device Admin Permission
         btnDeviceAdminPerm.setOnClickListener(v -> requestDeviceAdminPermission());
-
-        // Continue
-        btnContinue.setOnClickListener(v -> navigateToDashboard());
+        btnContinue.setOnClickListener(v -> navigateToLogin());
 
         checkLockScreenSecurity();
     }
@@ -96,15 +76,54 @@ public class PermissionActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         checkLockScreenSecurity();
+        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndUpdateUi, 200);
+    }
 
-        // Add a slight delay to allow Android OS databases to update before checking
-        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndNavigate, 200);
+    // ==========================================
+    // MANDATORY PERMISSION CHECKER (EXCLUDES ACCESSIBILITY)
+    // ==========================================
+    private boolean areAllMandatoryPermissionsGranted() {
+        // 1. Standard Permissions
+        boolean hasStandard = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                hasStandard = false;
+            }
+        }
+        if (!hasStandard) return false;
+
+        // 2. SMS Permissions
+        boolean hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
+        if (!hasSms) return false;
+
+        // 3. Overlay Permission
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            return false;
+        }
+
+        // 4. Battery Optimization
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                return false;
+            }
+        }
+
+        // 5. Device Admin
+        if (!isDeviceAdminActive()) return false;
+
+        // 6. Lock Screen Security
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null && !km.isDeviceSecure()) return false;
+
+        return true;
     }
 
     // ==========================================
     // PERMISSION REQUEST METHODS
     // ==========================================
-
     private void requestStandardPermissions() {
         String[] perms;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -152,7 +171,6 @@ public class PermissionActivity extends AppCompatActivity {
                 Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
                 startActivityForResult(intent, REQ_CODE_OVERLAY);
             } catch (Exception e) {
-                // Fallback for some Chinese ROMs that crash on the standard intent
                 Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
                 startActivityForResult(intent, REQ_CODE_OVERLAY);
             }
@@ -188,20 +206,18 @@ public class PermissionActivity extends AppCompatActivity {
     }
 
     // ==========================================
-    // PROMINENT DISCLOSURE DIALOGS (CUSTOM UI)
+    // PROMINENT DISCLOSURE DIALOGS
     // ==========================================
-
     private void showAccessibilityProminentDisclosure() {
-        String title = "Accessibility Service Required";
-        String message = "Gotilo requires the Accessibility Service API to protect your device from theft.\n\n" +
+        String title = "Accessibility Service (Optional)";
+        String message = "Gotilo uses the Accessibility Service API to add extra anti-theft protection.\n\n" +
                 "We use this service to:\n" +
-                "• Detect and block intruders from opening the Power Menu so they cannot turn off your phone.\n" +
-                "• Block access to the Status Bar/Quick Settings so they cannot disable Wi-Fi or Location.\n" +
+                "• Detect and block intruders from opening the Power Menu.\n" +
+                "• Block access to the Status Bar/Quick Settings on the lock screen.\n" +
                 "• Restrict access to your locked apps.\n\n" +
                 "Gotilo does not use this service to collect, store, or share your personal data.";
 
         showCustomProminentDisclosure(title, message, "Agree", () -> {
-            // User agreed, now take them to settings
             Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             startActivityForResult(intent, REQ_CODE_ACCESSIBILITY);
             Toast.makeText(this, "Please find 'Gotilo App Locker' and turn it ON.", Toast.LENGTH_LONG).show();
@@ -211,11 +227,10 @@ public class PermissionActivity extends AppCompatActivity {
     private void showDeviceAdminProminentDisclosure() {
         String title = "Device Admin Required";
         String message = "Gotilo requires Device Administrator privileges to secure your phone.\n\n" +
-                "We use this permission strictly to instantly lock your device screen if unauthorized access, tampering, or theft is detected. This prevents thieves from bypassing your security.\n\n" +
+                "We use this permission strictly to instantly lock your device screen if unauthorized access, tampering, or theft is detected.\n\n" +
                 "To uninstall the app later, you must disable this permission first.";
 
         showCustomProminentDisclosure(title, message, "Enable", () -> {
-            // User agreed, request the system permission
             ComponentName adminComponent = new ComponentName(this, MyAdminReceiver.class);
             Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
             intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent);
@@ -224,20 +239,11 @@ public class PermissionActivity extends AppCompatActivity {
         });
     }
 
-    // Helper method to build and show the gorgeous custom dialog
     private void showCustomProminentDisclosure(String title, String message, String positiveBtnText, Runnable onAgree) {
         android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         dialog.setContentView(R.layout.dialog_prominent_disclosure);
         dialog.setCancelable(false);
-
-        // Make the default dialog window transparent so our custom rounded corners show up
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            dialog.getWindow().setLayout(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-            );
-        }
 
         android.widget.TextView tvTitle = dialog.findViewById(R.id.dialogTitle);
         android.widget.TextView tvMessage = dialog.findViewById(R.id.dialogMessage);
@@ -249,18 +255,21 @@ public class PermissionActivity extends AppCompatActivity {
         btnAgree.setText(positiveBtnText);
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
-
         btnAgree.setOnClickListener(v -> {
             dialog.dismiss();
-            onAgree.run(); // Executes the intent logic passed into the method
+            onAgree.run();
         });
 
         dialog.show();
-    }
 
-    // ==========================================
-    // RESULT HANDLERS
-    // ==========================================
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+        }
+    }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
@@ -268,20 +277,14 @@ public class PermissionActivity extends AppCompatActivity {
         if (requestCode == 100) {
             requestBackgroundLocation();
         }
-        // Always trigger a UI check after standard permission dialogs close
-        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndNavigate, 200);
+        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndUpdateUi, 200);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        // This is crucial! When the user returns from ANY settings screen, we MUST re-check UI.
-        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndNavigate, 200);
+        new Handler(Looper.getMainLooper()).postDelayed(this::checkAllPermissionsAndUpdateUi, 200);
     }
-
-    // ==========================================
-    // CHECKERS & UI UPDATERS
-    // ==========================================
 
     private boolean isAccessibilityServiceEnabled() {
         String expectedComponentName = new ComponentName(this, YourAccessibilityService.class).flattenToString();
@@ -291,8 +294,7 @@ public class PermissionActivity extends AppCompatActivity {
             TextUtils.SimpleStringSplitter colonSplitter = new TextUtils.SimpleStringSplitter(':');
             colonSplitter.setString(enabledServices);
             while (colonSplitter.hasNext()) {
-                String componentName = colonSplitter.next();
-                if (componentName.equalsIgnoreCase(expectedComponentName)) {
+                if (colonSplitter.next().equalsIgnoreCase(expectedComponentName)) {
                     return true;
                 }
             }
@@ -306,54 +308,51 @@ public class PermissionActivity extends AppCompatActivity {
         return dpm != null && dpm.isAdminActive(adminComponent);
     }
 
-    private void checkAllPermissionsAndNavigate() {
-        boolean allGranted = true;
+    private void checkAllPermissionsAndUpdateUi() {
+        boolean allMandatoryGranted = true;
 
         android.content.res.ColorStateList colorSuccess = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#4CAF50"));
         android.content.res.ColorStateList colorDisabled = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#9E9E9E"));
 
-        // 1. Standard Permissions
+        // 1. Standard
         boolean hasStandard = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 hasStandard = false;
             }
         }
-
         if (hasStandard) {
             btnStandardPerms.setText("✓ Standard Permissions Granted");
             btnStandardPerms.setEnabled(false);
             btnStandardPerms.setBackgroundTintList(colorSuccess);
         } else {
-            allGranted = false;
+            allMandatoryGranted = false;
         }
 
-        // 2. SMS Permissions
+        // 2. SMS
         boolean hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
-
         if (hasSms) {
             btnSmsPerms.setText("✓ SMS Permissions Granted");
             btnSmsPerms.setEnabled(false);
             btnSmsPerms.setBackgroundTintList(colorSuccess);
         } else {
-            allGranted = false;
+            allMandatoryGranted = false;
         }
 
-        // 3. Overlay Permission
+        // 3. Overlay
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (Settings.canDrawOverlays(this)) {
                 btnOverlayPerm.setText("✓ Overlay Permission Granted");
                 btnOverlayPerm.setEnabled(false);
                 btnOverlayPerm.setBackgroundTintList(colorSuccess);
             } else {
-                allGranted = false;
+                allMandatoryGranted = false;
             }
         }
 
-        // 4. Battery Optimization
+        // 4. Battery
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
@@ -361,38 +360,34 @@ public class PermissionActivity extends AppCompatActivity {
                 btnBatteryPerm.setEnabled(false);
                 btnBatteryPerm.setBackgroundTintList(colorSuccess);
             } else {
-                allGranted = false;
+                allMandatoryGranted = false;
             }
         }
 
-        // 5. App Locker (Accessibility)
-        if (isAccessibilityServiceEnabled()) {
-            btnAppLockerPerm.setText("✓ App Locker Enabled");
-            btnAppLockerPerm.setEnabled(false);
-            btnAppLockerPerm.setBackgroundTintList(colorSuccess);
-            cardAppSelection.setVisibility(View.VISIBLE);
-        } else {
-            allGranted = false;
-            cardAppSelection.setVisibility(View.GONE);
-        }
-
-        // 6. Device Admin
+        // 5. Device Admin
         if (isDeviceAdminActive()) {
             btnDeviceAdminPerm.setText("✓ Device Admin Active");
             btnDeviceAdminPerm.setEnabled(false);
             btnDeviceAdminPerm.setBackgroundTintList(colorSuccess);
         } else {
-            allGranted = false;
+            allMandatoryGranted = false;
         }
 
-        // 7. Continue Button Logic
-        if (allGranted) {
+        // 6. Accessibility (OPTIONAL - does NOT block Continue button)
+        if (isAccessibilityServiceEnabled()) {
+            btnAppLockerPerm.setText("✓ Accessibility Enabled");
+            btnAppLockerPerm.setEnabled(false);
+            btnAppLockerPerm.setBackgroundTintList(colorSuccess);
+        }
+
+        // Continue Button
+        if (allMandatoryGranted) {
             btnContinue.setEnabled(true);
-            btnContinue.setText("All Set! Continuing...");
+            btnContinue.setText("Continue to Login");
             btnContinue.setBackgroundTintList(null);
         } else {
             btnContinue.setEnabled(false);
-            btnContinue.setText("Grant All Permissions to Continue");
+            btnContinue.setText("Grant Required Permissions to Continue");
             btnContinue.setBackgroundTintList(colorDisabled);
         }
     }
@@ -406,16 +401,9 @@ public class PermissionActivity extends AppCompatActivity {
             }
 
             lockScreenDialog = new android.app.Dialog(this);
+            lockScreenDialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
             lockScreenDialog.setContentView(R.layout.dialog_lock_screen);
             lockScreenDialog.setCancelable(false);
-
-            if (lockScreenDialog.getWindow() != null) {
-                lockScreenDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                lockScreenDialog.getWindow().setLayout(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-            }
 
             Button btnExit = lockScreenDialog.findViewById(R.id.btnDialogExit);
             Button btnSetPassword = lockScreenDialog.findViewById(R.id.btnDialogSetPassword);
@@ -426,12 +414,19 @@ public class PermissionActivity extends AppCompatActivity {
             });
 
             btnSetPassword.setOnClickListener(v -> {
-                Intent intent = new Intent(Settings.ACTION_SECURITY_SETTINGS);
-                startActivity(intent);
+                startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
                 lockScreenDialog.dismiss();
             });
 
             lockScreenDialog.show();
+
+            if (lockScreenDialog.getWindow() != null) {
+                lockScreenDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                lockScreenDialog.getWindow().setLayout(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+            }
         } else {
             if (lockScreenDialog != null && lockScreenDialog.isShowing()) {
                 lockScreenDialog.dismiss();
@@ -439,7 +434,7 @@ public class PermissionActivity extends AppCompatActivity {
         }
     }
 
-    private void navigateToDashboard() {
+    private void navigateToLogin() {
         Intent intent = new Intent(PermissionActivity.this, LoginActivity.class);
         startActivity(intent);
         finish();

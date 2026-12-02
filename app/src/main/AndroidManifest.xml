@@ -73,7 +73,7 @@
 
         <!-- Screen 1: Register Activity (Launcher) -->
         <activity
-            android:name="com.gotilo.simtool.screen.PermissionActivity"
+            android:name="com.gotilo.simtool.screen.AgreementActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -81,9 +81,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="com.gotilo.simtool.screen.PermissionActivity"
+            android:exported="false" />
+
         <!-- Screen 2: Login Activity -->
         <activity
             android:name="com.gotilo.simtool.screen.LoginActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".screen.ChangePasswordActivity"
             android:exported="false" />
 
         <!-- Screen 3: Dashboard Activity -->

@@ -22,6 +22,8 @@ import com.gotilo.simtool.api.RetrofitClient;
 import com.gotilo.simtool.model.AppBlockRequest;
 import com.gotilo.simtool.utils.DataPref;
 
+import java.util.List;
+
 import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -42,6 +44,13 @@ public class YourAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         pref = new DataPref(this);
+
+        if (pref.isPlanExpired() || pref.getUid() == null || pref.getUid().isEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                disableSelf();
+            }
+            return;
+        }
 
         AccessibilityServiceInfo info = new AccessibilityServiceInfo();
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED |
@@ -68,6 +77,13 @@ public class YourAccessibilityService extends AccessibilityService {
 
         if (pref == null) pref = new DataPref(this);
 
+        if (pref.isPlanExpired() || pref.getUid() == null || pref.getUid().isEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                disableSelf();
+            }
+            return;
+        }
+
         String currentPackage = event.getPackageName().toString();
         String currentClass = event.getClassName() != null ? event.getClassName().toString() : "";
         int eventType = event.getEventType();
@@ -81,7 +97,9 @@ public class YourAccessibilityService extends AccessibilityService {
 
                 boolean hasPowerText = checkForPowerKeywords(getRootInActiveWindow());
 
-                if (hasPowerText || currentClass.toLowerCase().contains("globalactions") || currentClass.toLowerCase().contains("power") || currentClass.toLowerCase().contains("chooser")) {
+                if (hasPowerText || currentClass.toLowerCase().contains("globalactions") ||
+                        currentClass.toLowerCase().contains("power") ||
+                        currentClass.toLowerCase().contains("chooser")) {
                     pref.savePowerMenuSignature(currentPackage, currentClass);
                     pref.setPowerMenuCalibrationActive(false);
 
@@ -99,7 +117,6 @@ public class YourAccessibilityService extends AccessibilityService {
         // ====================================================================
         // STEP B: PREVENT STATUS BAR, NAVIGATION BAR, & POWER MENU ON LOCK SCREEN
         // ====================================================================
-
         KeyguardManager keyguardManager = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         boolean isSystemLocked = (keyguardManager != null && keyguardManager.isKeyguardLocked());
         boolean isKioskActive = (pref != null && pref.isKioskLocked());
@@ -120,7 +137,7 @@ public class YourAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            // 🚨 PIN/PASSWORD BLOCKER (From previous step)
+            // PIN/PASSWORD BLOCKER
             if (isKioskActive && lowerPkg.contains("systemui") && (
                     lowerClass.contains("bouncer") ||
                             lowerClass.contains("keyguard") ||
@@ -130,17 +147,12 @@ public class YourAccessibilityService extends AccessibilityService {
                             lowerClass.contains("lockscreen") ||
                             lowerClass.contains("credential")
             )) {
-
-                Log.w(TAG, "🚨 Intruder reached System Password Screen! RUTHLESS INSTANT LOCK.");
-
-                // 1. Immediately turn off the screen
+                Log.w(TAG, "Intruder reached System Password Screen! RUTHLESS INSTANT LOCK.");
                 turnOffScreenWithAdmin();
 
-                // 2. Force Kiosk Activity back to the front over the lock screen
                 Intent kioskIntent = new Intent(this, com.gotilo.simtool.screen.KioskActivity.class);
                 kioskIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 startActivity(kioskIntent);
-
                 return;
             }
 
@@ -170,10 +182,10 @@ public class YourAccessibilityService extends AccessibilityService {
                 }
             }
 
-            // 2. Detect Status Bar / Notification Shade
+            // 2. Detect Status Bar / Notification Shade & USB Notification Taps
             if (currentPackage.equals("com.android.systemui") && !currentClass.contains("KioskActivity")) {
 
-                // Instant Trap for Quick Settings taps
+                // Instant Trap for Quick Settings & USB Notification taps
                 if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                     String text = event.getText() != null ? event.getText().toString().toLowerCase() : "";
                     String desc = event.getContentDescription() != null ? event.getContentDescription().toString().toLowerCase() : "";
@@ -181,20 +193,20 @@ public class YourAccessibilityService extends AccessibilityService {
                     if (desc.contains("wifi") || desc.contains("wi-fi") || desc.contains("airplane") ||
                             desc.contains("location") || desc.contains("bluetooth") || desc.contains("internet") ||
                             desc.contains("data") || desc.contains("hotspot") || desc.contains("do not disturb") ||
-                            text.contains("wifi") || text.contains("wi-fi") || text.contains("airplane")) {
+                            desc.contains("usb") || desc.contains("charging") ||
+                            text.contains("wifi") || text.contains("wi-fi") || text.contains("airplane") ||
+                            text.contains("usb") || text.contains("charging")) {
 
-                        Log.w(TAG, "🚨 Quick Setting Tapped! RUTHLESS INSTANT LOCK.");
+                        Log.w(TAG, "Quick Setting / USB Notification Tapped! RUTHLESS INSTANT LOCK.");
                         performGlobalAction(GLOBAL_ACTION_BACK);
                         turnOffScreenWithAdmin();
                         return;
                     }
                 }
 
-                // Only trigger status bar intrusion if it's explicitly a notification/shade class
                 if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                     String text = event.getText() != null ? event.getText().toString().toLowerCase() : "";
 
-                    // Limit this check to strictly known panel classes to avoid hitting biometric dialogs
                     if (lowerClass.contains("notificationshade") ||
                             lowerClass.contains("notificationpanel") ||
                             lowerClass.contains("quicksettings") ||
@@ -206,7 +218,7 @@ public class YourAccessibilityService extends AccessibilityService {
 
             // 3A. Execute INSTANT Defense for Power Menu
             if (isPowerMenuIntrusion) {
-                Log.w(TAG, "🚨 Power Menu Intrusion! Instantly turning off screen.");
+                Log.w(TAG, "Power Menu Intrusion! Instantly turning off screen.");
                 performGlobalAction(GLOBAL_ACTION_BACK);
                 new Handler(Looper.getMainLooper()).postDelayed(this::turnOffScreenWithAdmin, 50);
                 return;
@@ -214,7 +226,7 @@ public class YourAccessibilityService extends AccessibilityService {
 
             // 3B. Execute HYBRID Defense for Status Bar
             if (isStatusBarIntrusion) {
-                Log.w(TAG, "⚠️ Status Bar movement detected. FIGHTING THE SWIPE!");
+                Log.w(TAG, "Status Bar movement detected. FIGHTING THE SWIPE!");
                 Handler handler = new Handler(Looper.getMainLooper());
 
                 for (int i = 0; i <= 200; i += 40) {
@@ -229,7 +241,7 @@ public class YourAccessibilityService extends AccessibilityService {
                 handler.postDelayed(() -> {
                     KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
                     if (km != null && km.isKeyguardLocked()) {
-                        Log.w(TAG, "🚨 Intrusion Confirmed! Turning off screen.");
+                        Log.w(TAG, "Intrusion Confirmed! Turning off screen.");
                         turnOffScreenWithAdmin();
                     }
                 }, 250);
@@ -241,24 +253,70 @@ public class YourAccessibilityService extends AccessibilityService {
         // STEP C: APP LOCKER (DYNAMIC LIST)
         // ====================================================================
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (!pref.isAppLockActive()) return;
+            if (pref.isAppLockActive()) {
+                java.util.Set<String> dynamicBlockedPackages = pref.getBlockedApps();
 
-            // Fetch the user's dynamic block list
-            java.util.Set<String> dynamicBlockedPackages = pref.getBlockedApps();
+                if (dynamicBlockedPackages.contains(currentPackage)) {
+                    Log.w(TAG, "Restricted app opened! Forcing exit to Home Screen.");
+                    performGlobalAction(GLOBAL_ACTION_HOME);
+                    Toast.makeText(this, "Gotilo Security: App Access Restricted", Toast.LENGTH_SHORT).show();
+                    reportBlockedAppToApi(currentPackage);
+                    return;
+                }
+            }
+        }
 
-            if (dynamicBlockedPackages.contains(currentPackage)) {
-                Log.w(TAG, "🚨 Restricted app opened! Forcing exit to Home Screen.");
-                performGlobalAction(GLOBAL_ACTION_HOME);
-                Toast.makeText(this, "Gotilo Security: App Access Restricted", Toast.LENGTH_SHORT).show();
-                reportBlockedAppToApi(currentPackage);
+        // ====================================================================
+        // STEP D: USB TRANSFER & DEBUGGING BLOCKER (KEEP STUCK ON CHARGING ONLY)
+        // ====================================================================
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+
+            if (currentPackage.equals("com.android.settings") ||
+                    currentPackage.equals("com.android.systemui") ||
+                    currentClass.toLowerCase().contains("usb")) {
+
+                AccessibilityNodeInfo rootNode = getRootInActiveWindow();
+                if (rootNode != null) {
+                    if (isUsbOrDebuggingScreen(rootNode)) {
+                        Log.w(TAG, "USB Preferences / Debugging Opened! Blocking to keep Charging Only.");
+                        performGlobalAction(GLOBAL_ACTION_BACK);
+                        performGlobalAction(GLOBAL_ACTION_HOME);
+                        Toast.makeText(this, "Gotilo Security: USB Charging Only Mode Active", Toast.LENGTH_SHORT).show();
+
+                        if (isKioskActive) {
+                            turnOffScreenWithAdmin();
+                        }
+                    }
+                    rootNode.recycle();
+                }
             }
         }
     }
 
-    /**
-     * Attempts to turn off the display instantly using Device Admin.
-     * Falls back to Accessibility Service lock if Device Admin is not granted.
-     */
+    private boolean isUsbOrDebuggingScreen(AccessibilityNodeInfo root) {
+        String[] blockedKeywords = {
+                "USB Preferences",
+                "Use USB for",
+                "File Transfer",
+                "Transferring files",
+                "Transfer files",
+                "USB controlled by",
+                "USB tethering",
+                "PTP",
+                "Default USB configuration",
+                "USB debugging"
+        };
+
+        for (String keyword : blockedKeywords) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(keyword);
+            if (nodes != null && !nodes.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void turnOffScreenWithAdmin() {
         android.app.admin.DevicePolicyManager dpm =
                 (android.app.admin.DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
@@ -267,7 +325,7 @@ public class YourAccessibilityService extends AccessibilityService {
 
         if (dpm != null && dpm.isAdminActive(adminComponent)) {
             try {
-                dpm.lockNow(); // Instantly turns off the screen
+                dpm.lockNow();
                 Log.d(TAG, "Screen turned off via Device Admin.");
                 return;
             } catch (SecurityException e) {
@@ -275,7 +333,6 @@ public class YourAccessibilityService extends AccessibilityService {
             }
         }
 
-        // Fallback to Accessibility lock if Admin fails or isn't enabled
         Log.w(TAG, "Falling back to Accessibility Service to lock screen.");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
@@ -288,7 +345,6 @@ public class YourAccessibilityService extends AccessibilityService {
         CharSequence text = node.getText();
         CharSequence desc = node.getContentDescription();
 
-        // REMOVED "emergency" to prevent conflict with the lock screen's emergency call button
         if (text != null) {
             String lower = text.toString().toLowerCase();
             if (lower.contains("power off") || lower.contains("restart") ||

@@ -22,7 +22,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
-import com.gotilo.simtool.R;
+import com.gotilo.simtool.R;  
 import com.gotilo.simtool.service.MyAdminReceiver;
 import com.gotilo.simtool.service.YourAccessibilityService;
 import com.gotilo.simtool.utils.DataPref;
