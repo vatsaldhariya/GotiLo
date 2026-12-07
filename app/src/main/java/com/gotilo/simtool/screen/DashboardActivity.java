@@ -26,6 +26,7 @@ import com.gotilo.simtool.R;
 import com.gotilo.simtool.api.ApiCaller;
 import com.gotilo.simtool.service.YourAccessibilityService;
 import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.GitHubUpdater;
 import com.gotilo.simtool.utils.PermissionNavigator;
 
 import java.util.Locale;
@@ -89,6 +90,7 @@ public class DashboardActivity extends AppCompatActivity {
         });
 
         // Open App Selection Screen
+        // Open App Selection Screen
         btnSelectApps.setOnClickListener(v -> {
             if (!isAccessibilityServiceEnabled()) {
                 Toast.makeText(this, "Please turn ON Accessibility Shield first to lock apps.", Toast.LENGTH_LONG).show();
@@ -98,6 +100,7 @@ public class DashboardActivity extends AppCompatActivity {
         });
 
         checkAndNavigatePermissions();
+        GitHubUpdater.checkForUpdate(this);
     }
 
     @Override

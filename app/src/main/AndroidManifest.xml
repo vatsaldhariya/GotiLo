@@ -56,6 +56,9 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
 
     <!-- ======================================================= -->
     <!-- 2. APPLICATION SETTINGS & SCREENS                       -->
@@ -70,6 +73,16 @@
         android:theme="@style/Theme.Gotilo"
         android:usesCleartextTraffic="true"
         tools:ignore="ForegroundServicePermission">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Screen 1: Register Activity (Launcher) -->
         <activity
