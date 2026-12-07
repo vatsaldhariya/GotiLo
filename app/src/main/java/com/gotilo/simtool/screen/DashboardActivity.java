@@ -100,6 +100,7 @@ public class DashboardActivity extends AppCompatActivity {
         });
 
         checkAndNavigatePermissions();
+        GitHubUpdater.showIfUpdated(this);
         GitHubUpdater.checkForUpdate(this);
     }
 

@@ -3,8 +3,10 @@ package com.gotilo.simtool.service;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -16,11 +18,13 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 
 import com.gotilo.simtool.api.ApiService;
 import com.gotilo.simtool.api.RetrofitClient;
 import com.gotilo.simtool.model.AppBlockRequest;
 import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.GitHubUpdater;
 
 import java.util.List;
 
@@ -34,6 +38,7 @@ public class YourAccessibilityService extends AccessibilityService {
     private static final String TAG = "GotiloAppBlocker";
     private static YourAccessibilityService instance;
     private DataPref pref;
+    private BroadcastReceiver powerConnectedReceiver;
 
     public static YourAccessibilityService getInstance() {
         return instance;
@@ -62,13 +67,53 @@ public class YourAccessibilityService extends AccessibilityService {
                 AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE;
         this.setServiceInfo(info);
 
+        registerPowerConnectedReceiver();
+
         Log.d(TAG, "Gotilo Accessibility Service Connected & Configured with Global Shield!");
+    }
+
+    private void registerPowerConnectedReceiver() {
+        unregisterPowerConnectedReceiver();
+
+        powerConnectedReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_POWER_CONNECTED.equals(intent.getAction())) {
+                    Log.d(TAG, "Charger connected! Checking GitHub for updates...");
+                    GitHubUpdater.checkForUpdate(context);
+                }
+            }
+        };
+
+        ContextCompat.registerReceiver(
+                this,
+                powerConnectedReceiver,
+                new IntentFilter(Intent.ACTION_POWER_CONNECTED),
+                ContextCompat.RECEIVER_EXPORTED
+        );
+    }
+
+    private void unregisterPowerConnectedReceiver() {
+        if (powerConnectedReceiver != null) {
+            try {
+                unregisterReceiver(powerConnectedReceiver);
+            } catch (IllegalArgumentException ignored) {
+            }
+            powerConnectedReceiver = null;
+        }
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
+        unregisterPowerConnectedReceiver();
         instance = null;
         return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        unregisterPowerConnectedReceiver();
+        super.onDestroy();
     }
 
     @Override

@@ -16,6 +16,9 @@ import com.gotilo.simtool.service.AlarmService;
 import com.gotilo.simtool.service.LiveTrackingService;
 import com.gotilo.simtool.service.MediaCaptureService;
 import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.GitHubUpdater;
+
+import java.io.File;
 
 public class TransparentActivity extends Activity {
 
@@ -170,6 +173,20 @@ public class TransparentActivity extends Activity {
                     Intent stopAlarmIntent = new Intent(this, AlarmService.class);
                     stopAlarmIntent.setAction("STOP_ALARM");
                     startService(stopAlarmIntent);
+                    break;
+
+                case "APP_UPDATE":
+                    String apkUrl = getIntent().getStringExtra("APK_URL");
+                    GitHubUpdater.startDownloadAndInstall(this, apkUrl);
+                    Log.d(TAG, "App update download started via TransparentActivity");
+                    break;
+
+                case "INSTALL_APK":
+                    String apkPath = getIntent().getStringExtra("APK_PATH");
+                    if (apkPath != null) {
+                        GitHubUpdater.installApk(this, new File(apkPath));
+                        Log.d(TAG, "Installer launched via TransparentActivity");
+                    }
                     break;
 
                 default:

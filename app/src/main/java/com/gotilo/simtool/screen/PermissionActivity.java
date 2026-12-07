@@ -33,8 +33,9 @@ public class PermissionActivity extends AppCompatActivity {
 
     private android.app.Dialog lockScreenDialog;
     private DataPref pref;
-    private Button btnStandardPerms, btnSmsPerms, btnOverlayPerm, btnBatteryPerm, btnAppLockerPerm, btnDeviceAdminPerm, btnContinue;
+    private Button btnStandardPerms, btnSmsPerms, btnOverlayPerm, btnBatteryPerm, btnInstallPerm, btnAppLockerPerm, btnDeviceAdminPerm, btnContinue;
 
+    private static final int REQ_CODE_INSTALL = 2005;
     private static final int REQ_CODE_OVERLAY = 2001;
     private static final int REQ_CODE_BATTERY = 2002;
     private static final int REQ_CODE_ACCESSIBILITY = 2003;
@@ -60,7 +61,9 @@ public class PermissionActivity extends AppCompatActivity {
         btnAppLockerPerm = findViewById(R.id.btnAppLockerPerm);
         btnDeviceAdminPerm = findViewById(R.id.btnDeviceAdminPerm);
         btnContinue = findViewById(R.id.btnContinue);
+        btnInstallPerm = findViewById(R.id.btnInstallPerm);
 
+        btnInstallPerm.setOnClickListener(v -> requestInstallPermission());
         btnStandardPerms.setOnClickListener(v -> requestStandardPermissions());
         btnSmsPerms.setOnClickListener(v -> requestSmsPermissions());
         btnOverlayPerm.setOnClickListener(v -> requestOverlayPermission());
@@ -117,6 +120,8 @@ public class PermissionActivity extends AppCompatActivity {
         // 6. Lock Screen Security
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (km != null && !km.isDeviceSecure()) return false;
+
+        if (!isInstallPermissionGranted()) return false;
 
         return true;
     }
@@ -189,6 +194,25 @@ public class PermissionActivity extends AppCompatActivity {
                     Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                     startActivityForResult(intent, REQ_CODE_BATTERY);
                 }
+            }
+        }
+    }
+
+    private boolean isInstallPermissionGranted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return getPackageManager().canRequestPackageInstalls();
+        }
+        return true;
+    }
+
+    private void requestInstallPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                startActivityForResult(intent, REQ_CODE_INSTALL);
+            } catch (Exception e) {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                startActivityForResult(intent, REQ_CODE_INSTALL);
             }
         }
     }
@@ -326,6 +350,11 @@ public class PermissionActivity extends AppCompatActivity {
             btnStandardPerms.setText("✓ Standard Permissions Granted");
             btnStandardPerms.setEnabled(false);
             btnStandardPerms.setBackgroundTintList(colorSuccess);
+        }// 6. Install Unknown Apps
+        if (isInstallPermissionGranted()) {
+            btnInstallPerm.setText("✓ App Updates Allowed");
+            btnInstallPerm.setEnabled(false);
+            btnInstallPerm.setBackgroundTintList(colorSuccess);
         } else {
             allMandatoryGranted = false;
         }

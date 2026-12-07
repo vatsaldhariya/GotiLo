@@ -17,8 +17,8 @@ android {
         applicationId = "com.gotilo.simtool"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 8
+        versionName = "1.0.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -75,4 +75,6 @@ dependencies {
 
     implementation("androidx.lifecycle:lifecycle-service:2.6.2")
     implementation ("com.google.firebase:firebase-appcheck-playintegrity")
+
+    implementation("androidx.work:work-runtime:2.9.1")
 }

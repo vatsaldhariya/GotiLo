@@ -275,7 +275,49 @@
                     app:strokeWidth="1dp" />
             </LinearLayout>
 
-            <!-- Card 6: App Locker (Optional) -->
+            <!-- Card 6: Install App Updates -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/bg_card_glass"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="6. Install App Updates"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Allows Gotilo to automatically download and install critical security updates."
+                    android:textColor="#8B9BB4"
+                    android:textSize="13.5sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnInstallPerm"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="16dp"
+                    android:letterSpacing="0.02"
+                    android:text="Allow App Updates"
+                    android:textColor="#8B5CF6"
+                    android:textStyle="bold"
+                    app:backgroundTint="#090D17"
+                    app:cornerRadius="12dp"
+                    app:rippleColor="#338B5CF6"
+                    app:strokeColor="#8B5CF6"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+
+            <!-- Card 7: App Locker (Optional) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

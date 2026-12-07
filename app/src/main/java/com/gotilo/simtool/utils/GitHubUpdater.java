@@ -1,21 +1,32 @@
 package com.gotilo.simtool.utils;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+
+import com.google.android.material.button.MaterialButton;
+import com.gotilo.simtool.R;
+import com.gotilo.simtool.screen.TransparentActivity;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,52 +43,139 @@ public class GitHubUpdater {
     private static final String GITHUB_API_URL =
             "https://api.github.com/repos/vatsaldhariya/GotiLo/releases/latest";
 
-    public static void checkForUpdate(Activity activity) {
-        new Thread(() -> {
-            try {
-                URL url = new URL(GITHUB_API_URL);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "GotiLo-Android-App");
+    private static final String PREF_NAME = "gotilo_update_prefs";
+    private static final String KEY_LAST_VERSION_CODE = "last_version_code";
+    private static final String KEY_NOTES_PREFIX = "release_notes_";
+    private static volatile boolean isChecking = false;
 
-                int responseCode = conn.getResponseCode();
-                Log.d(TAG, "GitHub API Response Code: " + responseCode);
-                if (responseCode != 200) return;
+    public static void showIfUpdated(Activity activity) {
+        try {
+            PackageInfo pInfo = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            long currentCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? pInfo.getLongVersionCode()
+                    : pInfo.versionCode;
+            String currentName = pInfo.versionName != null ? pInfo.versionName : "1.0";
 
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                reader.close();
+            SharedPreferences prefs = activity.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            long lastCode = prefs.getLong(KEY_LAST_VERSION_CODE, -1L);
 
-                JSONObject release = new JSONObject(sb.toString());
-                String latestTag = release.getString("tag_name").replaceFirst("^[vV]", "").trim();
-
-                PackageInfo pInfo = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
-                String currentVersion = pInfo.versionName != null ? pInfo.versionName.trim() : "0.0";
-
-                Log.d(TAG, "Installed: " + currentVersion + " | GitHub Latest: " + latestTag);
-
-                if (isNewerVersion(latestTag, currentVersion)) {
-                    JSONArray assets = release.getJSONArray("assets");
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject asset = assets.getJSONObject(i);
-                        if (asset.getString("name").endsWith(".apk")) {
-                            String apkUrl = asset.getString("browser_download_url");
-                            Log.d(TAG, "Starting update from: " + apkUrl);
-                            activity.runOnUiThread(() -> startDownloadAndInstall(activity, apkUrl));
-                            break;
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Update check failed: " + e.getMessage(), e);
+            if (lastCode == -1L) {
+                prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+                return;
             }
-        }).start();
+
+            if (currentCode > lastCode) {
+                prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+
+                String savedNotes = prefs.getString(KEY_NOTES_PREFIX + currentName,
+                        "• Anti-theft shields & background sync optimized\n• Bug fixes and performance improvements");
+
+                showAppUpdatedDialog(activity, currentName, currentCode, savedNotes);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error checking post-update status: " + e.getMessage(), e);
+        }
     }
 
-    // Returns true ONLY if latestVersion > currentVersion (e.g., 1.5 > 1.4, 1.4.1 > 1.4)
+    private static void showAppUpdatedDialog(Activity activity, String versionName, long versionCode, String releaseNotes) {
+        Dialog dialog = new Dialog(activity);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_app_updated);
+        dialog.setCancelable(false);
+
+        TextView tvVersion = dialog.findViewById(R.id.tvUpdatedVersion);
+        TextView tvNotes = dialog.findViewById(R.id.tvReleaseNotes);
+        MaterialButton btnClose = dialog.findViewById(R.id.btnCloseUpdated);
+
+        tvVersion.setText("Version " + versionName + " (Build " + versionCode + ")");
+        tvNotes.setText(releaseNotes);
+
+        btnClose.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+        }
+    }
+
+    // Use this from DashboardActivity and YourAccessibilityService (spawns background thread)
+    public static void checkForUpdate(Context context) {
+        new Thread(() -> checkForUpdateSync(context)).start();
+    }
+
+    // Use this from UpdateCheckWorker (already runs on a background thread)
+    public static void checkForUpdateSync(Context context) {
+        if (isChecking) {
+            Log.d(TAG, "Update check already in progress, skipping duplicate call.");
+            return;
+        }
+        isChecking = true;
+
+        Context appContext = context.getApplicationContext();
+        Log.d(TAG, "checkForUpdate started silently");
+
+        try {
+            URL url = new URL(GITHUB_API_URL);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", "GotiLo-Android-App");
+
+            int responseCode = conn.getResponseCode();
+            Log.d(TAG, "GitHub API Response Code: " + responseCode);
+            if (responseCode != 200) return;
+
+            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) sb.append(line);
+            reader.close();
+
+            JSONObject release = new JSONObject(sb.toString());
+            String latestTag = release.getString("tag_name").replaceFirst("^[vV]", "").trim();
+            String releaseBody = release.optString("body", "").trim();
+
+            PackageInfo pInfo = appContext.getPackageManager().getPackageInfo(appContext.getPackageName(), 0);
+            String currentVersion = pInfo.versionName != null ? pInfo.versionName.trim() : "0.0";
+
+            Log.d(TAG, "Installed: " + currentVersion + " | GitHub Latest: " + latestTag);
+
+            if (isNewerVersion(latestTag, currentVersion)) {
+                if (!releaseBody.isEmpty()) {
+                    appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString(KEY_NOTES_PREFIX + latestTag, releaseBody)
+                            .apply();
+                }
+
+                JSONArray assets = release.getJSONArray("assets");
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject asset = assets.getJSONObject(i);
+                    if (asset.getString("name").endsWith(".apk")) {
+                        String apkUrl = asset.getString("browser_download_url");
+                        Log.d(TAG, "New update found! Launching TransparentActivity...");
+
+                        Intent transparentIntent = new Intent(appContext, TransparentActivity.class);
+                        transparentIntent.putExtra("ACTION", "APP_UPDATE");
+                        transparentIntent.putExtra("APK_URL", apkUrl);
+                        transparentIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                        appContext.startActivity(transparentIntent);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Update check failed: " + e.getMessage(), e);
+        } finally {
+            isChecking = false;
+        }
+    }
+
     private static boolean isNewerVersion(String latestVersion, String currentVersion) {
         String[] latestParts = latestVersion.split("\\.");
         String[] currentParts = currentVersion.split("\\.");
@@ -100,17 +198,21 @@ public class GitHubUpdater {
         }
     }
 
-    private static void startDownloadAndInstall(Activity activity, String apkUrl) {
+    public static void startDownloadAndInstall(Context context, String apkUrl) {
+        if (apkUrl == null || apkUrl.isEmpty()) return;
+
+        Context appContext = context.getApplicationContext();
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !activity.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(activity, "Please allow app updates in Settings", Toast.LENGTH_LONG).show();
+                !appContext.getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(appContext, "Please allow app updates in Settings", Toast.LENGTH_LONG).show();
             Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + activity.getPackageName()));
-            activity.startActivity(intent);
+                    Uri.parse("package:" + appContext.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            appContext.startActivity(intent);
             return;
         }
 
-        Context appContext = activity.getApplicationContext();
         File apkFile = new File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "gotilo_update.apk");
         if (apkFile.exists()) apkFile.delete();
 
@@ -126,11 +228,17 @@ public class GitHubUpdater {
 
         BroadcastReceiver onComplete = new BroadcastReceiver() {
             @Override
-            public void onReceive(Context context, Intent intent) {
+            public void onReceive(Context ctx, Intent intent) {
                 long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
                 if (id == downloadId) {
                     appContext.unregisterReceiver(this);
-                    installApk(appContext, apkFile);
+                    Log.d(TAG, "Download complete! Launching TransparentActivity to open installer...");
+
+                    Intent installBridge = new Intent(appContext, TransparentActivity.class);
+                    installBridge.putExtra("ACTION", "INSTALL_APK");
+                    installBridge.putExtra("APK_PATH", apkFile.getAbsolutePath());
+                    installBridge.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    appContext.startActivity(installBridge);
                 }
             }
         };
@@ -143,7 +251,7 @@ public class GitHubUpdater {
         );
     }
 
-    private static void installApk(Context context, File apkFile) {
+    public static void installApk(Context context, File apkFile) {
         Uri apkUri = FileProvider.getUriForFile(context, context.getPackageName() + ".provider", apkFile);
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
