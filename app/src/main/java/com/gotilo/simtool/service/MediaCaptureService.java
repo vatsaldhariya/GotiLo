@@ -19,6 +19,9 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
 
+import android.util.Size;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.video.FallbackStrategy;
 
 import androidx.annotation.NonNull;
@@ -215,9 +218,6 @@ public class MediaCaptureService extends LifecycleService {
     // ========================================================================
     // 2. OFFLINE UPLOAD (Reads from SharedPreferences -> Uploads -> API)
     // ========================================================================
-    // ========================================================================
-// 2. OFFLINE UPLOAD (Reads from SharedPreferences -> Uploads -> API)
-// ========================================================================
     private void startOfflineUploadSequence(Intent intent) {
         SharedPreferences prefs = getSharedPreferences("GotiloAppPrefs", Context.MODE_PRIVATE);
 
@@ -502,13 +502,18 @@ public class MediaCaptureService extends LifecycleService {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
                 cameraProvider.unbindAll();
 
-                ImageCapture imageCapture = new ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                ResolutionSelector resolutionSelector = new ResolutionSelector.Builder()
+                        .setResolutionStrategy(new ResolutionStrategy(
+                                new Size(720, 1280),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                         .build();
 
-                // 🚀 THE FIX: Create a headless "Dummy Preview"
-                // This tricks the OS into keeping the camera fully awake in the background
-                // and allows the lens to focus and balance lighting before snapping!
+                ImageCapture imageCapture = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setResolutionSelector(resolutionSelector)
+                        .setJpegQuality(70)
+                        .build();
+
                 androidx.camera.core.Preview preview = new androidx.camera.core.Preview.Builder().build();
                 preview.setSurfaceProvider(request -> {
                     android.graphics.SurfaceTexture surfaceTexture = new android.graphics.SurfaceTexture(0);
@@ -521,21 +526,16 @@ public class MediaCaptureService extends LifecycleService {
                 });
 
                 CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
-
-                // Bind BOTH the Dummy Preview and the ImageCapture
                 cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture);
 
-                Log.d(TAG, "Camera bound. Warming up lens for 1.2 seconds...");
-
-                // 🚀 Now wait 1.2 seconds for the camera to fully initialize before taking the shot.
-                // The Dummy Preview prevents the OS from killing the camera during this wait.
+                // Reduced warmup delay for faster snap
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(photoFile).build();
 
                     imageCapture.takePicture(options, ContextCompat.getMainExecutor(this), new ImageCapture.OnImageSavedCallback() {
                         @Override
                         public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
-                            Log.d(TAG, "Photo saved successfully! Size: " + photoFile.length() + " bytes");
+                            Log.d(TAG, "Fast photo saved! Size: " + (photoFile.length() / 1024) + " KB");
                             cameraProvider.unbindAll();
                             onSuccess.run();
                         }
@@ -547,7 +547,7 @@ public class MediaCaptureService extends LifecycleService {
                             onSuccess.run();
                         }
                     });
-                }, 1200);
+                }, 450);
 
             } catch (Exception e) {
                 Log.e(TAG, "Camera Setup Failed", e);
@@ -555,7 +555,6 @@ public class MediaCaptureService extends LifecycleService {
             }
         }, ContextCompat.getMainExecutor(this));
     }
-
     private void recordVideoSingleLens(int lensFacing, File videoFile, Runnable onSuccess) {
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(this);
         cameraProviderFuture.addListener(() -> {
@@ -563,10 +562,16 @@ public class MediaCaptureService extends LifecycleService {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
                 cameraProvider.unbindAll();
 
-                // 🚀 THE FIX: Force Quality.SD (480p). This drastically shrinks the file size!
-                // Fallback allows it to go slightly higher only if the camera physically cannot shoot SD.
-                QualitySelector qualitySelector = QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD));
-                Recorder recorder = new Recorder.Builder().setQualitySelector(qualitySelector).build();
+                QualitySelector qualitySelector = QualitySelector.from(
+                        Quality.SD,
+                        FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+                );
+
+                // Cap bitrate at 800 Kbps -> ~500 KB for a 5-second clip
+                Recorder recorder = new Recorder.Builder()
+                        .setQualitySelector(qualitySelector)
+                        .setTargetVideoEncodingBitRate(800_000)
+                        .build();
 
                 VideoCapture<Recorder> videoCapture = VideoCapture.withOutput(recorder);
                 CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
@@ -574,7 +579,6 @@ public class MediaCaptureService extends LifecycleService {
                 cameraProvider.bindToLifecycle(this, cameraSelector, videoCapture);
 
                 FileOutputOptions fileOutputOptions = new FileOutputOptions.Builder(videoFile).build();
-
                 final Recording[] activeRecording = new Recording[1];
 
                 @SuppressLint("MissingPermission")
@@ -583,26 +587,19 @@ public class MediaCaptureService extends LifecycleService {
                         .withAudioEnabled();
 
                 activeRecording[0] = pendingRecording.start(ContextCompat.getMainExecutor(this), event -> {
-
                     if (event instanceof VideoRecordEvent.Start) {
-                        Log.d(TAG, "Camera warmed up. Recording 5-second SD video now...");
-
-                        // Stop recording automatically after 5 seconds
                         new Handler(Looper.getMainLooper()).postDelayed(() -> {
                             if (activeRecording[0] != null) {
                                 activeRecording[0].stop();
                             }
                         }, 5000);
-
                     } else if (event instanceof VideoRecordEvent.Finalize) {
                         VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) event;
-
                         if (finalizeEvent.hasError()) {
                             Log.e(TAG, "Video recording error: " + finalizeEvent.getCause());
                         } else {
-                            Log.d(TAG, "SD Video saved successfully! Size: " + (videoFile.length() / 1024) + " KB");
+                            Log.d(TAG, "Fast SD Video saved! Size: " + (videoFile.length() / 1024) + " KB");
                         }
-
                         cameraProvider.unbindAll();
                         onSuccess.run();
                     }
