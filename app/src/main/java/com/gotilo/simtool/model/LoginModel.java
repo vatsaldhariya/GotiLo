@@ -47,6 +47,12 @@ public class LoginModel {
         @SerializedName("name")
         private String name;
 
+        @SerializedName("mpinHash")
+        private String mpinHash;
+
+        @SerializedName("hasMpin")
+        private boolean hasMpin;
+
         @SerializedName("isPasswordPrivatized")
         private Boolean isPasswordPrivatized;
 
@@ -71,6 +77,14 @@ public class LoginModel {
 
         public Long getExpiresAt() {
             return expiresAt;
+        }
+
+        public String getMpinHash() {
+            return mpinHash;
+        }
+
+        public boolean isHasMpin() {
+            return hasMpin;
         }
     }
 }

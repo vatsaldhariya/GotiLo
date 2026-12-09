@@ -88,7 +88,14 @@ public class ChangePasswordActivity extends AppCompatActivity {
                 if (response.isSuccessful() && response.body() != null && response.body().isSuccess()) {
                     prefs.setPasswordPrivatized(true);
                     Toast.makeText(ChangePasswordActivity.this, "Private password updated successfully!", Toast.LENGTH_SHORT).show();
-                    startActivity(new Intent(ChangePasswordActivity.this, PermissionActivity.class));
+
+                    if (!prefs.hasMpin()) {
+                        Intent intent = new Intent(ChangePasswordActivity.this, MpinActivity.class);
+                        intent.putExtra(MpinActivity.EXTRA_MODE, MpinActivity.MODE_SET);
+                        startActivity(intent);
+                    } else {
+                        startActivity(new Intent(ChangePasswordActivity.this, PermissionActivity.class));
+                    }
                     finish();
                 } else {
                     String errorMsg = parseError(response);

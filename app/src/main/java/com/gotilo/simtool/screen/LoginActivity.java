@@ -54,21 +54,27 @@ public class LoginActivity extends AppCompatActivity {
     private ApiCaller apiCaller;
     private static final int LOCATION_PERMISSION_CODE = 101;
 
+    public static final String EXTRA_RESET_MPIN = "RESET_MPIN_FLOW";
+    private boolean isResetMpinFlow = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         try {
             setContentView(R.layout.activity_login);
+            isResetMpinFlow = getIntent().getBooleanExtra(EXTRA_RESET_MPIN, false);
 
             DataPref dataPref = new DataPref(this);
             if (dataPref.isPlanExpired()) {
                 dataPref.setAppLockActive(false);
                 dataPref.setKioskLocked(false);
                 dataPref.saveUid("");
+                dataPref.clearMpin();
+                MpinActivity.setSessionUnlocked(false);
             }
 
-            if (dataPref.getUid() != null && !dataPref.getUid().isEmpty()) {
+            if (!isResetMpinFlow && dataPref.getUid() != null && !dataPref.getUid().isEmpty()) {
                 navigateAfterAuth(dataPref);
                 return;
             }
@@ -81,6 +87,19 @@ public class LoginActivity extends AppCompatActivity {
             btnLogin = findViewById(R.id.btnLogin);
             progressBar = findViewById(R.id.loginProgressBar);
             tvForgotPassword = findViewById(R.id.tvForgotPassword);
+
+            if (isResetMpinFlow) {
+                TextView tvTitle = findViewById(R.id.tvTitle);
+                TextView tvSubtitle = findViewById(R.id.tvSubtitle);
+                tvTitle.setText("Verify Account.");
+                tvSubtitle.setText("Sign in with your ID and password to set a new MPIN.");
+                btnLogin.setText("Verify & Reset MPIN");
+
+                String savedEmail = dataPref.getEmail();
+                if (savedEmail != null && !savedEmail.isEmpty()) {
+                    etEmail.setText(savedEmail);
+                }
+            }
 
             apiCaller = new ApiCaller();
 
@@ -260,6 +279,14 @@ public class LoginActivity extends AppCompatActivity {
             isValid = false;
         }
 
+        if (isResetMpinFlow) {
+            String savedEmail = new DataPref(this).getEmail();
+            if (savedEmail != null && !savedEmail.isEmpty() && !email.equalsIgnoreCase(savedEmail)) {
+                tilEmail.setError("Please sign in with your registered account email");
+                return;
+            }
+        }
+
         if (!isValid) {
             return; // Stop execution if validation fails
         }
@@ -317,6 +344,24 @@ public class LoginActivity extends AppCompatActivity {
                             && response.body().getUserData().isPasswordPrivatized();
                     prefs.setPasswordPrivatized(isPrivatized);
 
+                    if (response.body().getUserData() != null
+                            && response.body().getUserData().getMpinHash() != null
+                            && !response.body().getUserData().getMpinHash().isEmpty()) {
+                        prefs.saveMpinHash(response.body().getUserData().getMpinHash());
+                    }
+
+                    // If user came from Forgot MPIN, go directly to Set New MPIN screen
+                    if (isResetMpinFlow) {
+                        Toast.makeText(LoginActivity.this, "Account verified! Set your new MPIN.", Toast.LENGTH_SHORT).show();
+                        Intent resetIntent = new Intent(LoginActivity.this, MpinActivity.class);
+                        resetIntent.putExtra(MpinActivity.EXTRA_MODE, MpinActivity.MODE_SET);
+                        resetIntent.putExtra(MpinActivity.EXTRA_IS_RESET, true);
+                        resetIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                        startActivity(resetIntent);
+                        finish();
+                        return;
+                    }
+
                     Toast.makeText(LoginActivity.this, "Login Successful!", Toast.LENGTH_SHORT).show();
                     navigateAfterAuth(prefs);
 
@@ -347,8 +392,14 @@ public class LoginActivity extends AppCompatActivity {
             startActivity(new Intent(LoginActivity.this, PermissionActivity.class));
         } else if (!prefs.isPasswordPrivatized()) {
             startActivity(new Intent(LoginActivity.this, ChangePasswordActivity.class));
+        } else if (!prefs.hasMpin()) {
+            Intent intent = new Intent(LoginActivity.this, MpinActivity.class);
+            intent.putExtra(MpinActivity.EXTRA_MODE, MpinActivity.MODE_SET);
+            startActivity(intent);
         } else {
-            startActivity(new Intent(LoginActivity.this, DashboardActivity.class));
+            Intent intent = new Intent(LoginActivity.this, MpinActivity.class);
+            intent.putExtra(MpinActivity.EXTRA_MODE, MpinActivity.MODE_VERIFY);
+            startActivity(intent);
         }
         finish();
     }

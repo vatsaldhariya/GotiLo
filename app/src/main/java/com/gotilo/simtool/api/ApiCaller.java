@@ -32,6 +32,13 @@ public class ApiCaller {
         call.enqueue(callback);
     }
 
+    public void setMpin(String uid, String mpinHash, Callback<ChangePasswordModel> callback) {
+        java.util.Map<String, String> body = new java.util.HashMap<>();
+        body.put("uid", uid);
+        body.put("mpinHash", mpinHash);
+        apiService.setMpin(body).enqueue(callback);
+    }
+
     // 👇 RESTORED THIS! (You accidentally deleted this method)
     public void saveLocation(String userId, String deviceId, double lat, double lng, String address, Callback<LocationModel> callback) {
         LocationModel request = new LocationModel(userId, deviceId, lat, lng, address, "normal", System.currentTimeMillis());

@@ -43,6 +43,8 @@ public class DashboardActivity extends AppCompatActivity {
     private ApiCaller apiCaller;
     private CountDownTimer licenseCountDownTimer;
 
+    private boolean skipNextMpinLock = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -80,22 +82,24 @@ public class DashboardActivity extends AppCompatActivity {
         startLicenseCountdown();
 
         // Toggle Accessibility Service (Turn ON / Turn OFF)
+        // 1. Inside btnToggleAccessibility click listener
         btnToggleAccessibility.setOnClickListener(v -> {
             if (isAccessibilityServiceEnabled()) {
                 Toast.makeText(this, "Find 'Gotilo App Locker' to turn it OFF.", Toast.LENGTH_LONG).show();
+                skipNextMpinLock = true;
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             } else {
                 showAccessibilityProminentDisclosure();
             }
         });
 
-        // Open App Selection Screen
-        // Open App Selection Screen
+        // 2. Inside btnSelectApps click listener
         btnSelectApps.setOnClickListener(v -> {
             if (!isAccessibilityServiceEnabled()) {
                 Toast.makeText(this, "Please turn ON Accessibility Shield first to lock apps.", Toast.LENGTH_LONG).show();
                 return;
             }
+            skipNextMpinLock = true;
             startActivity(new Intent(DashboardActivity.this, AppSelectionActivity.class));
         });
 
@@ -107,9 +111,27 @@ public class DashboardActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        DataPref dataPref = new DataPref(this);
+
+        if (dataPref.hasMpin() && !MpinActivity.isSessionUnlocked()) {
+            Intent intent = new Intent(this, MpinActivity.class);
+            intent.putExtra(MpinActivity.EXTRA_MODE, MpinActivity.MODE_VERIFY);
+            intent.putExtra(MpinActivity.EXTRA_RETURN_TO_EXISTING, true);
+            startActivity(intent);
+            return;
+        }
+
+        skipNextMpinLock = false;
         updateAccessibilityUi();
     }
 
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations() && !isFinishing() && !skipNextMpinLock) {
+            MpinActivity.setSessionUnlocked(false);
+        }
+    }
     // ==========================================
     // 1-YEAR LICENSE COUNTDOWN & EXPIRY HANDLER
     // ==========================================
@@ -176,6 +198,8 @@ public class DashboardActivity extends AppCompatActivity {
         dataPref.setAppLockActive(false);
         dataPref.setKioskLocked(false);
         dataPref.saveUid("");
+        dataPref.clearMpin();
+        MpinActivity.setSessionUnlocked(false);
 
         // Drop Accessibility, Device Admin, and Runtime Permissions
         dropAllPermissionsAndDisableServices();
@@ -324,6 +348,7 @@ public class DashboardActivity extends AppCompatActivity {
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnAgree.setOnClickListener(v -> {
             dialog.dismiss();
+            skipNextMpinLock = true;
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             Toast.makeText(this, "Find 'Gotilo App Locker' and turn it ON.", Toast.LENGTH_LONG).show();
         });
@@ -342,6 +367,7 @@ public class DashboardActivity extends AppCompatActivity {
     private void checkAndNavigatePermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Please enable 'Display over other apps'", Toast.LENGTH_LONG).show();
+            skipNextMpinLock = true;
             PermissionNavigator.openOverlaySettings(this);
             return;
         }
@@ -350,6 +376,7 @@ public class DashboardActivity extends AppCompatActivity {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
                 Toast.makeText(this, "Please disable Battery Optimization for background sync", Toast.LENGTH_LONG).show();
+                skipNextMpinLock = true;
                 PermissionNavigator.openBatteryOptimizationSettings(this);
             }
         }

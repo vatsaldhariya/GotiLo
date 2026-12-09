@@ -44,4 +44,7 @@ public interface ApiService {
 
     @POST(AppConstants.ENDPOINT_CHANGE_PASSWORD)
     Call<ChangePasswordModel> changePassword(@Body ChangePasswordModel request);
+
+    @POST("set-mpin")
+    Call<ChangePasswordModel> setMpin(@Body java.util.Map<String, String> body);
 }

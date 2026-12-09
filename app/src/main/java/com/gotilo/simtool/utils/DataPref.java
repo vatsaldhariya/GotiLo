@@ -172,4 +172,27 @@ public class DataPref {
     public long getExpiresAt() {
         return sharedPreferences.getLong("expires_at", 0L);
     }
+
+    public void saveMpinHash(String mpinHash) {
+        sharedPreferences.edit()
+                .putString("USER_MPIN_HASH", mpinHash)
+                .putBoolean("HAS_MPIN", mpinHash != null && !mpinHash.isEmpty())
+                .apply();
+    }
+
+    public String getMpinHash() {
+        return sharedPreferences.getString("USER_MPIN_HASH", "");
+    }
+
+    public boolean hasMpin() {
+        String hash = getMpinHash();
+        return sharedPreferences.getBoolean("HAS_MPIN", false) && hash != null && !hash.isEmpty();
+    }
+
+    public void clearMpin() {
+        sharedPreferences.edit()
+                .remove("USER_MPIN_HASH")
+                .putBoolean("HAS_MPIN", false)
+                .apply();
+    }
 }
