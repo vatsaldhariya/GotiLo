@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clean white card + soft airy blue banner that matches bg_ambient_glow with zero overflow -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Base white card -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/surface" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+
+    <!-- Soft pastel-blue banner (stays cleanly inside the 1dp outline) -->
+    <item
+        android:gravity="top"
+        android:height="84dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="25dp"
+                android:topRightRadius="25dp" />
+            <gradient
+                android:angle="0"
+                android:startColor="#F1F6FF"
+                android:centerColor="#E3EEFF"
+                android:endColor="#D0E3FF"
+                android:type="linear" />
+        </shape>
+    </item>
+
+    <!-- Dotted texture on the left of the banner -->
+    <item
+        android:gravity="top|start"
+        android:width="120dp"
+        android:height="72dp"
+        android:top="6dp"
+        android:start="10dp">
+        <bitmap
+            android:src="@drawable/dot_tile"
+            android:tileMode="repeat" />
+    </item>
+
+    <!-- Subtle card outline -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#E5ECF8" />
+        </shape>
+    </item>
+
+</layer-list>

@@ -7,11 +7,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.Patterns;
@@ -20,23 +20,26 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.textfield.TextInputLayout;
+import com.google.firebase.messaging.FirebaseMessaging;
 import com.gotilo.simtool.R;
 import com.gotilo.simtool.api.ApiCaller;
 import com.gotilo.simtool.model.ForgotPasswordModel;
 import com.gotilo.simtool.model.LoginModel;
 import com.gotilo.simtool.service.MyAdminReceiver;
 import com.gotilo.simtool.utils.DataPref;
-import com.google.android.material.textfield.TextInputLayout;
-import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONObject;
 
@@ -116,7 +119,7 @@ public class LoginActivity extends AppCompatActivity {
                 tvForgotPassword.setOnClickListener(v -> showForgotPasswordDialog());
             }
 
-            // Start visual entry animations
+            setupFormKeyboardHandling();
             animateScreenEntry();
 
         } catch (Exception e) {
@@ -124,6 +127,74 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         checkAndRequestLocationPermissions();
+    }
+
+    // ==========================================
+    // KEYBOARD HANDLING (ONLY FORM AREA MOVES)
+    // ==========================================
+    private void setupFormKeyboardHandling() {
+        View loginRoot = findViewById(R.id.loginRoot);
+        ScrollView formScrollView = findViewById(R.id.formScrollView);
+
+        if (loginRoot != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(loginRoot, (v, insets) -> {
+                Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+
+                int bottomInset = Math.max(systemBars.bottom, ime.bottom);
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomInset);
+
+                if (ime.bottom > 0 && formScrollView != null) {
+                    View targetField = (etPassword != null && etPassword.hasFocus())
+                            ? tilPassword
+                            : (etEmail != null && etEmail.hasFocus() ? tilEmail : null);
+                    if (targetField != null) {
+                        formScrollView.post(() -> ensureFieldVisible(formScrollView, targetField));
+                    }
+                }
+                return WindowInsetsCompat.CONSUMED;
+            });
+        }
+
+        if (formScrollView != null) {
+            if (etEmail != null && tilEmail != null) {
+                etEmail.setOnFocusChangeListener((v, hasFocus) -> {
+                    if (hasFocus) {
+                        formScrollView.postDelayed(() -> ensureFieldVisible(formScrollView, tilEmail), 120);
+                    }
+                });
+            }
+
+            if (etPassword != null && tilPassword != null) {
+                etPassword.setOnFocusChangeListener((v, hasFocus) -> {
+                    if (hasFocus) {
+                        formScrollView.postDelayed(() -> ensureFieldVisible(formScrollView, tilPassword), 120);
+                    }
+                });
+            }
+        }
+    }
+
+    /**
+     * Scrolls ONLY enough inside formScrollView so the focused field sits cleanly above the keyboard.
+     */
+    private void ensureFieldVisible(ScrollView scrollView, View field) {
+        if (scrollView == null || field == null) return;
+
+        Rect rect = new Rect();
+        field.getDrawingRect(rect);
+        scrollView.offsetDescendantRectToMyCoords(field, rect);
+
+        int extraMarginPx = Math.round(16 * getResources().getDisplayMetrics().density);
+        int visibleTop = scrollView.getScrollY();
+        int visibleBottom = visibleTop + scrollView.getHeight();
+
+        if (rect.bottom + extraMarginPx > visibleBottom) {
+            int scrollToY = (rect.bottom + extraMarginPx) - scrollView.getHeight();
+            scrollView.smoothScrollTo(0, Math.max(0, scrollToY));
+        } else if (rect.top < visibleTop) {
+            scrollView.smoothScrollTo(0, Math.max(0, rect.top - extraMarginPx));
+        }
     }
 
     // ==========================================
@@ -136,7 +207,6 @@ public class LoginActivity extends AppCompatActivity {
         View formContainer = findViewById(R.id.formContainer);
         View btnLoginWrapper = findViewById(R.id.btnLoginWrapper);
 
-        // Set initial transparent and offset states
         logoBadge.setAlpha(0f);
         logoBadge.setScaleX(0.5f);
         logoBadge.setScaleY(0.5f);
@@ -153,7 +223,6 @@ public class LoginActivity extends AppCompatActivity {
         btnLoginWrapper.setAlpha(0f);
         btnLoginWrapper.setTranslationY(50f);
 
-        // Chain the animations with slight delays for a cascading effect
         logoBadge.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(600).setInterpolator(new OvershootInterpolator()).start();
         tvTitle.animate().alpha(1f).translationY(0f).setDuration(500).setStartDelay(100).start();
         tvSubtitle.animate().alpha(1f).translationY(0f).setDuration(500).setStartDelay(150).start();
@@ -163,7 +232,6 @@ public class LoginActivity extends AppCompatActivity {
 
     private void showLoading(boolean isLoading) {
         if (isLoading) {
-            // Shrink button slightly, fade it, remove text, show spinner
             btnLogin.animate().scaleX(0.97f).scaleY(0.97f).alpha(0.8f).setDuration(150).start();
             btnLogin.setText("");
             btnLogin.setEnabled(false);
@@ -171,9 +239,8 @@ public class LoginActivity extends AppCompatActivity {
             progressBar.setAlpha(0f);
             progressBar.animate().alpha(1f).setDuration(200).start();
         } else {
-            // Restore button size, text, and hide spinner
             btnLogin.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150).start();
-            btnLogin.setText("Sign In");
+            btnLogin.setText(isResetMpinFlow ? "Verify & Reset MPIN" : "Sign in");
             btnLogin.setEnabled(true);
             progressBar.animate().alpha(0f).setDuration(200).withEndAction(() -> progressBar.setVisibility(View.GONE)).start();
         }
@@ -257,12 +324,10 @@ public class LoginActivity extends AppCompatActivity {
         String email = etEmail.getText().toString().trim();
         String password = etPassword.getText().toString().trim();
 
-        // 1. Reset previous errors
         tilEmail.setError(null);
         tilPassword.setError(null);
         boolean isValid = true;
 
-        // 2. Client-side Validation
         if (email.isEmpty()) {
             tilEmail.setError("Email is required");
             isValid = false;
@@ -288,10 +353,9 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         if (!isValid) {
-            return; // Stop execution if validation fails
+            return;
         }
 
-        // Trigger the visual loading state
         showLoading(true);
 
         FirebaseMessaging.getInstance().getToken()
@@ -333,7 +397,6 @@ public class LoginActivity extends AppCompatActivity {
                         }
                     }
 
-                    // Save 1-year expiry timestamp
                     long oneYearMs = 365L * 24 * 60 * 60 * 1000;
                     long expiresAt = (response.body().getUserData() != null && response.body().getUserData().getExpiresAt() != null)
                             ? response.body().getUserData().getExpiresAt()
@@ -350,7 +413,6 @@ public class LoginActivity extends AppCompatActivity {
                         prefs.saveMpinHash(response.body().getUserData().getMpinHash());
                     }
 
-                    // If user came from Forgot MPIN, go directly to Set New MPIN screen
                     if (isResetMpinFlow) {
                         Toast.makeText(LoginActivity.this, "Account verified! Set your new MPIN.", Toast.LENGTH_SHORT).show();
                         Intent resetIntent = new Intent(LoginActivity.this, MpinActivity.class);
@@ -405,7 +467,6 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private boolean areAllMandatoryPermissionsGranted() {
-        // 1. Standard Permissions
         boolean hasStandard = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -415,17 +476,14 @@ public class LoginActivity extends AppCompatActivity {
         }
         if (!hasStandard) return false;
 
-        // 2. SMS Permissions
         boolean hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
         if (!hasSms) return false;
 
-        // 3. Overlay Permission
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             return false;
         }
 
-        // 4. Battery Optimization
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
@@ -433,14 +491,12 @@ public class LoginActivity extends AppCompatActivity {
             }
         }
 
-        // 5. Device Admin
         DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         ComponentName adminComponent = new ComponentName(this, MyAdminReceiver.class);
         if (dpm == null || !dpm.isAdminActive(adminComponent)) {
             return false;
         }
 
-        // 6. Lock Screen Security
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (km != null && !km.isDeviceSecure()) {
             return false;
@@ -481,6 +537,7 @@ public class LoginActivity extends AppCompatActivity {
             );
         }
     }
+
     private String parseBackendError(Response<?> response) {
         try {
             if (response.errorBody() != null) {

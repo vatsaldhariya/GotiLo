@@ -1,91 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="20dp"
-    app:cardBackgroundColor="#111827"
-    app:cardCornerRadius="20dp"
-    app:cardElevation="8dp"
-    app:strokeColor="#33EF4444"
-    app:strokeWidth="1.2dp">
+    android:paddingHorizontal="16dp">
 
-    <LinearLayout
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/planExpiredDialogCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:padding="24dp">
+        app:cardBackgroundColor="@color/surface"
+        app:cardCornerRadius="26dp"
+        app:cardElevation="10dp"
+        app:cardUseCompatPadding="true"
+        app:strokeColor="#E5ECF8"
+        app:strokeWidth="1dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="#1AEF4444"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="4dp"
-            android:text="PLAN EXPIRED"
-            android:textColor="#EF4444"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.1" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Your 1-Year Plan is Over"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center"
-            android:lineSpacingExtra="4dp"
-            android:text="Your GotiLo protection plan has expired and all security permissions have been disabled.\n\nTo reactivate your account, please call:"
-            android:textColor="#94A3B8"
-            android:textSize="13.5sp" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="22dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="22dp">
 
-        <TextView
-            android:id="@+id/tvSupportPhone"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:fontFamily="monospace"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp"
-            android:background="#1A38BDF8"
-            android:text="9714818835"
-            android:textColor="#38BDF8"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            <!-- Status Pill -->
+            <TextView
+                style="@style/Gotilo.Text.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_danger"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:text="PLAN EXPIRED"
+                android:textColor="@color/danger" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCallNow"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_marginTop="20dp"
-            android:text="Call 9714818835 to Activate"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            app:backgroundTint="#10B981"
-            app:cornerRadius="12dp" />
+            <!-- Display Heading -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="@font/dm_serif_display"
+                android:gravity="center"
+                android:text="Your 1-Year Plan is Over"
+                android:textColor="@color/text_primary"
+                android:textSize="24sp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnCloseExpired"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="8dp"
-            android:text="Go to Login"
-            android:textAllCaps="false"
-            android:textColor="#94A3B8"
-            app:backgroundTint="#090D17"
-            app:cornerRadius="12dp"
-            app:strokeColor="#334155"
-            app:strokeWidth="1dp" />
+            <!-- Body Copy -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/jakarta_500"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:text="Your GotiLo protection plan has ended and all security permissions have been disabled."
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
 
-    </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+            <!-- Theme-Matched Support Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/bg_stat_chip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="12dp">
+
+                <ImageView
+                    style="@style/Gotilo.IconTile"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_icon_blue_box"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_phone" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/jakarta_600"
+                        android:text="Renewal Support"
+                        android:textColor="@color/text_muted"
+                        android:textSize="11.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvSupportPhone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="@font/jakarta_800"
+                        android:letterSpacing="0.04"
+                        android:text="9714818835"
+                        android:textColor="@color/brand_blue"
+                        android:textSize="18sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Soft Info Note -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_notice_info"
+                android:fontFamily="@font/jakarta_500"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="9dp"
+                android:text="Call our support team or your retailer to renew and reactivate protection."
+                android:textColor="@color/text_muted"
+                android:textSize="11.5sp" />
+
+            <!-- Primary CTA (GotiLo Brand Blue) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCallNow"
+                style="@style/Widget.Gotilo.Button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Call 9714818835 to Activate"
+                app:icon="@drawable/ic_phone" />
+
+            <!-- Secondary CTA (Tonal, matches Stealth Modal & Dashboard) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCloseExpired"
+                style="@style/Widget.Gotilo.Button.Tonal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Go to Login" />
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>

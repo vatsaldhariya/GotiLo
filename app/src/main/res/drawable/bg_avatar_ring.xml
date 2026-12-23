@@ -1,20 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- White ring around a blue gradient circle -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
     <item>
+        <shape android:shape="oval"><solid android:color="@color/surface" /></shape>
+    </item>
+    <item android:top="4dp" android:bottom="4dp" android:left="4dp" android:right="4dp">
         <shape android:shape="oval">
-            <gradient
-                android:type="linear"
-                android:angle="135"
-                android:startColor="#8B5CF6"
-                android:endColor="#38BDF8" />
+            <gradient android:angle="315" android:startColor="#60A5FA" android:endColor="#4338CA" />
         </shape>
     </item>
-
-    <item android:top="2dp" android:bottom="2dp" android:left="2dp" android:right="2dp">
-        <shape android:shape="oval">
-            <solid android:color="#0D1220" />
-        </shape>
-    </item>
-
 </layer-list>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen navy like the website's "Device Protected" phone -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#0F1F4A" android:endColor="#060D22" />
+        </shape>
+    </item>
+    <item android:gravity="top|center_horizontal" android:width="520dp" android:height="520dp" android:top="-120dp">
+        <shape android:shape="oval">
+            <gradient android:type="radial" android:gradientRadius="260dp"
+                android:startColor="#402563EB" android:endColor="#002563EB" />
+        </shape>
+    </item>
+    <item android:gravity="top|center_horizontal" android:width="600dp" android:height="600dp" android:top="-160dp">
+        <bitmap android:src="@drawable/dot_tile" android:tileMode="repeat" android:alpha="0.5" />
+    </item>
+</layer-list>

@@ -1,7 +1,7 @@
 package com.gotilo.simtool.screen;
 
-import android.animation.ObjectAnimator;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,7 +20,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.gotilo.simtool.R;
 import com.gotilo.simtool.api.ApiCaller;
 import com.gotilo.simtool.model.ChangePasswordModel;
+import com.gotilo.simtool.service.YourAccessibilityService;
 import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.GotiloAnim;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -34,10 +36,16 @@ public class MpinActivity extends AppCompatActivity {
     public static final String EXTRA_MODE = "MPIN_MODE";
     public static final String MODE_SET = "SET";
     public static final String MODE_VERIFY = "VERIFY";
+    public static final String MODE_SETTINGS_GUARD = "SETTINGS_GUARD";
     public static final String EXTRA_RETURN_TO_EXISTING = "RETURN_TO_EXISTING";
     public static final String EXTRA_IS_RESET = "IS_MPIN_RESET";
+    public static final String EXTRA_PROTECTED_LABEL = "PROTECTED_LABEL";
+
+    private static final long SETTINGS_BYPASS_MS = 60_000L; // 60 seconds
 
     private static volatile boolean sessionUnlocked = false;
+    private static volatile boolean settingsGuardInForeground = false;
+    private static volatile long settingsBypassUntilMs = 0L;
 
     public static boolean isSessionUnlocked() {
         return sessionUnlocked;
@@ -45,6 +53,22 @@ public class MpinActivity extends AppCompatActivity {
 
     public static void setSessionUnlocked(boolean unlocked) {
         sessionUnlocked = unlocked;
+    }
+
+    public static boolean isSettingsGuardInForeground() {
+        return settingsGuardInForeground;
+    }
+
+    public static boolean isSettingsBypassActive() {
+        return System.currentTimeMillis() < settingsBypassUntilMs;
+    }
+
+    public static void grantSettingsBypass(long durationMs) {
+        settingsBypassUntilMs = System.currentTimeMillis() + durationMs;
+    }
+
+    public static void revokeSettingsBypass() {
+        settingsBypassUntilMs = 0L;
     }
 
     private TextView tvTitle, tvEmail, tvError, tvForgotMpin, btnKeyReset;
@@ -55,17 +79,27 @@ public class MpinActivity extends AppCompatActivity {
     private DataPref prefs;
     private ApiCaller apiCaller;
     private String mode;
+    private String protectedLabel;
     private boolean returnToExisting;
     private boolean isResetFlow;
 
     private final StringBuilder enteredPin = new StringBuilder();
-    private String firstEnteredPin = null; // Used for 2-step Set + Confirm flow
+    private String firstEnteredPin = null;
     private boolean isProcessing = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (MODE_SETTINGS_GUARD.equals(getIntent().getStringExtra(EXTRA_MODE))) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0);
+            } else {
+                overridePendingTransition(0, 0);
+            }
+        }
+
         setContentView(R.layout.activity_mpin);
 
         prefs = new DataPref(this);
@@ -86,16 +120,7 @@ public class MpinActivity extends AppCompatActivity {
                 findViewById(R.id.dot4)
         };
 
-        mode = getIntent().getStringExtra(EXTRA_MODE);
-        if (mode == null) {
-            mode = prefs.hasMpin() ? MODE_VERIFY : MODE_SET;
-        }
-        returnToExisting = getIntent().getBooleanExtra(EXTRA_RETURN_TO_EXISTING, false);
-        isResetFlow = getIntent().getBooleanExtra(EXTRA_IS_RESET, false);
-
-        String savedEmail = prefs.getEmail();
-        tvEmail.setText(savedEmail != null && !savedEmail.isEmpty() ? savedEmail : "GotiLo Protected Account");
-
+        readIntentExtras(getIntent());
         configureUiForCurrentState();
         setupCustomKeypad();
 
@@ -108,6 +133,10 @@ public class MpinActivity extends AppCompatActivity {
 
         btnKeyReset.setOnClickListener(v -> {
             if (isProcessing) return;
+            if (MODE_SETTINGS_GUARD.equals(mode)) {
+                exitSettingsToHome();
+                return;
+            }
             firstEnteredPin = null;
             enteredPin.setLength(0);
             tvError.setVisibility(View.INVISIBLE);
@@ -118,10 +147,11 @@ public class MpinActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (MODE_VERIFY.equals(mode)) {
+                if (MODE_SETTINGS_GUARD.equals(mode)) {
+                    exitSettingsToHome();
+                } else if (MODE_VERIFY.equals(mode)) {
                     moveTaskToBack(true);
                 } else if (firstEnteredPin != null) {
-                    // Go back from Confirm step to Enter New PIN step
                     firstEnteredPin = null;
                     enteredPin.setLength(0);
                     tvError.setVisibility(View.INVISIBLE);
@@ -134,18 +164,82 @@ public class MpinActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        enteredPin.setLength(0);
+        firstEnteredPin = null;
+        isProcessing = false;
+        tvError.setVisibility(View.INVISIBLE);
+        readIntentExtras(intent);
+        configureUiForCurrentState();
+        updateDots(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (MODE_SETTINGS_GUARD.equals(mode)) {
+            settingsGuardInForeground = true;
+            YourAccessibilityService.onGuardVisible();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (MODE_SETTINGS_GUARD.equals(mode)) {
+            settingsGuardInForeground = false;
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            YourAccessibilityService.dismissGuardCurtain();
+        }
+    }
+
+    private void readIntentExtras(Intent intent) {
+        mode = intent.getStringExtra(EXTRA_MODE);
+        if (mode == null) {
+            mode = prefs.hasMpin() ? MODE_VERIFY : MODE_SET;
+        }
+        returnToExisting = intent.getBooleanExtra(EXTRA_RETURN_TO_EXISTING, false);
+        isResetFlow = intent.getBooleanExtra(EXTRA_IS_RESET, false);
+        protectedLabel = intent.getStringExtra(EXTRA_PROTECTED_LABEL);
+    }
+
     private void configureUiForCurrentState() {
+        if (MODE_SETTINGS_GUARD.equals(mode)) {
+            tvTitle.setText("Protected Setting");
+            String label = (protectedLabel != null && !protectedLabel.isEmpty())
+                    ? "Enter MPIN to open " + protectedLabel
+                    : "Enter GotLo MPIN to continue";
+            tvEmail.setText(label);
+            tvForgotMpin.setVisibility(View.INVISIBLE);
+            btnKeyReset.setText("Exit");
+            btnKeyReset.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        String savedEmail = prefs.getEmail();
+        tvEmail.setText(savedEmail != null && !savedEmail.isEmpty() ? savedEmail : "GotLo Protected Account");
+        btnKeyReset.setText("Reset");
+
         if (MODE_SET.equals(mode)) {
             tvForgotMpin.setVisibility(View.INVISIBLE);
             if (firstEnteredPin == null) {
-                tvTitle.setText(isResetFlow ? "Set New MPIN" : "Create GotiLo PIN");
+                tvTitle.setText(isResetFlow ? "Set New MPIN" : "Create GotLo PIN");
                 btnKeyReset.setVisibility(View.INVISIBLE);
             } else {
-                tvTitle.setText("Confirm GotiLo PIN");
+                tvTitle.setText("Confirm GotLo PIN");
                 btnKeyReset.setVisibility(View.VISIBLE);
             }
         } else {
-            tvTitle.setText("Enter GotiLo PIN");
+            tvTitle.setText("Enter GotLo PIN");
             tvForgotMpin.setVisibility(View.VISIBLE);
             btnKeyReset.setVisibility(View.INVISIBLE);
         }
@@ -179,11 +273,11 @@ public class MpinActivity extends AppCompatActivity {
         tvError.setVisibility(View.INVISIBLE);
         enteredPin.append(digit);
         updateDots(false);
+        GotiloAnim.dotTap(dots[enteredPin.length() - 1]);
 
         if (enteredPin.length() == 4) {
             isProcessing = true;
-            // Short pause so user clearly sees the 4th dot fill before advancing
-            handler.postDelayed(this::handlePinComplete, 160);
+            handler.postDelayed(this::handlePinComplete, 140);
         }
     }
 
@@ -213,14 +307,12 @@ public class MpinActivity extends AppCompatActivity {
 
         if (MODE_SET.equals(mode)) {
             if (firstEnteredPin == null) {
-                // Step 1 done -> move to Step 2 (Confirm PIN)
                 firstEnteredPin = pin;
                 enteredPin.setLength(0);
                 configureUiForCurrentState();
                 updateDots(false);
                 isProcessing = false;
             } else {
-                // Step 2 -> verify both entries match
                 if (firstEnteredPin.equals(pin)) {
                     saveMpinToBackend(pin);
                 } else {
@@ -228,13 +320,20 @@ public class MpinActivity extends AppCompatActivity {
                 }
             }
         } else {
-            // Verify mode
             String uid = prefs.getUid();
             String savedHash = prefs.getMpinHash();
             String enteredHash = hashMpin(uid != null ? uid : "", pin);
 
             if (enteredHash.equals(savedHash)) {
-                unlockAndProceed();
+                if (MODE_SETTINGS_GUARD.equals(mode)) {
+                    grantSettingsBypass(SETTINGS_BYPASS_MS);
+                    settingsGuardInForeground = false;
+                    YourAccessibilityService.dismissGuardCurtain();
+                    Toast.makeText(this, "Unlocked for 60 seconds", Toast.LENGTH_SHORT).show();
+                    finishAndRemoveTask();
+                } else {
+                    unlockAndProceed();
+                }
             } else {
                 showErrorAndReset("Incorrect MPIN. Please try again.", false);
             }
@@ -282,12 +381,7 @@ public class MpinActivity extends AppCompatActivity {
         tvError.setVisibility(View.VISIBLE);
         updateDots(true);
 
-        ObjectAnimator shake = ObjectAnimator.ofFloat(
-                dotsContainer, "translationX",
-                0f, 22f, -22f, 16f, -16f, 8f, -8f, 0f
-        );
-        shake.setDuration(380);
-        shake.start();
+        GotiloAnim.shake(dotsContainer);
 
         handler.postDelayed(() -> {
             enteredPin.setLength(0);
@@ -314,6 +408,16 @@ public class MpinActivity extends AppCompatActivity {
         finish();
     }
 
+    private void exitSettingsToHome() {
+        settingsGuardInForeground = false;
+        YourAccessibilityService.dismissGuardCurtain();
+        Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+        homeIntent.addCategory(Intent.CATEGORY_HOME);
+        homeIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(homeIntent);
+        finishAndRemoveTask();
+    }
+
     public static String hashMpin(String uid, String mpin) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -331,8 +435,20 @@ public class MpinActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (MODE_SETTINGS_GUARD.equals(mode) && !isChangingConfigurations()) {
+            settingsGuardInForeground = false;
+            finishAndRemoveTask();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
-        super.onDestroy();
+        if (MODE_SETTINGS_GUARD.equals(mode)) {
+            settingsGuardInForeground = false;
+        }
         handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 }

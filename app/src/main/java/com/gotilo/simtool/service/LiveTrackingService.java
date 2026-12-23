@@ -14,11 +14,10 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
-import com.gotilo.simtool.R;
-import com.gotilo.simtool.utils.DataPref;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
@@ -27,6 +26,9 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
+import com.gotilo.simtool.R;
+import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.IndoorLocationHelper;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,6 +38,7 @@ public class LiveTrackingService extends Service {
     private static final String TAG = "LiveTracking";
     public static final String CHANNEL_ID = "LiveTrackingChannel";
     private static final int NOTIFICATION_ID = 102;
+    private static final long INDOOR_REFRESH_INTERVAL_MS = 15_000L;
 
     private FusedLocationProviderClient fusedLocationClient;
     private LocationCallback locationCallback;
@@ -44,7 +47,10 @@ public class LiveTrackingService extends Service {
 
     // Smart Throttle Variables
     private Location baselineLocation;
-    private long lastDbWriteTime = 0;
+    private long lastDbWriteTime = 0L;
+    private long lastIndoorRefreshTime = 0L;
+    private boolean isRefreshingIndoor = false;
+    private IndoorLocationHelper.IndoorLocationResult cachedIndoorInfo = null;
     private DataPref dataPref;
 
     @Override
@@ -59,10 +65,8 @@ public class LiveTrackingService extends Service {
 
         locationCallback = new LocationCallback() {
             @Override
-            public void onLocationResult(LocationResult locationResult) {
-                if (locationResult == null) return;
+            public void onLocationResult(@NonNull LocationResult locationResult) {
                 Location currentLocation = locationResult.getLastLocation();
-
                 if (currentLocation != null) {
                     handleSmartUpload(currentLocation);
                 }
@@ -74,40 +78,55 @@ public class LiveTrackingService extends Service {
         long currentTime = System.currentTimeMillis();
         long timeSinceLastWrite = currentTime - lastDbWriteTime;
 
-        // If we have no baseline at all, save it and upload immediately
+        // First upload: establish baseline and immediately enrich with Indoor Location
         if (baselineLocation == null) {
             baselineLocation = currentLocation;
             dataPref.saveBaselineLocation(currentLocation.getLatitude(), currentLocation.getLongitude());
 
-            Log.d(TAG, "New Baseline Established. Initial Upload.");
-            pushToFirebase(currentLocation.getLatitude(), currentLocation.getLongitude());
+            Log.d(TAG, "New Baseline Established. Initial Indoor + GPS Upload.");
             lastDbWriteTime = currentTime;
+            uploadWithIndoorContext(currentLocation, true);
             return;
         }
 
-        // Calculate how far the phone has moved from the baseline in meters
         float distanceInMeters = currentLocation.distanceTo(baselineLocation);
 
-        if (distanceInMeters > 20) {
-            // 🚀 FAST MODE: Phone moved more than 20 meters.
-            // Upload every 1 second and establish a new baseline.
-            if (timeSinceLastWrite >= 1000) {
-                Log.d(TAG, "Target Moving (" + distanceInMeters + "m). Uploading 1s interval.");
-                pushToFirebase(currentLocation.getLatitude(), currentLocation.getLongitude());
-
-                // Update baseline so we track the new center point
+        if (distanceInMeters > 20f) {
+            // FAST MODE: Phone moved more than 20 meters -> upload every 1 second
+            if (timeSinceLastWrite >= 1000L) {
+                Log.d(TAG, "Target Moving (" + Math.round(distanceInMeters) + "m). Uploading 1s interval.");
                 baselineLocation = currentLocation;
                 dataPref.saveBaselineLocation(currentLocation.getLatitude(), currentLocation.getLongitude());
                 lastDbWriteTime = currentTime;
+
+                boolean refreshIndoor = (currentTime - lastIndoorRefreshTime) >= INDOOR_REFRESH_INTERVAL_MS;
+                uploadWithIndoorContext(currentLocation, refreshIndoor);
             }
         } else {
-            // 🐢 SLOW MODE: Phone is stationary (within 20 meters).
-            // Throttle uploads to every 7 seconds to save DB writes and battery.
-            if (timeSinceLastWrite >= 7000) {
+            // SLOW MODE: Phone stationary (within 20m) -> upload every 7 seconds
+            if (timeSinceLastWrite >= 7000L) {
                 Log.d(TAG, "Target Stationary. Uploading 7s interval.");
-                pushToFirebase(currentLocation.getLatitude(), currentLocation.getLongitude());
                 lastDbWriteTime = currentTime;
+
+                boolean refreshIndoor = cachedIndoorInfo == null
+                        || (currentTime - lastIndoorRefreshTime) >= INDOOR_REFRESH_INTERVAL_MS;
+                uploadWithIndoorContext(currentLocation, refreshIndoor);
             }
+        }
+    }
+
+    private void uploadWithIndoorContext(Location location, boolean forceRefreshIndoor) {
+        if (forceRefreshIndoor && !isRefreshingIndoor) {
+            isRefreshingIndoor = true;
+            lastIndoorRefreshTime = System.currentTimeMillis();
+
+            IndoorLocationHelper.enrichLocation(this, location, true, result -> {
+                isRefreshingIndoor = false;
+                cachedIndoorInfo = result;
+                pushToFirebase(location, result);
+            });
+        } else {
+            pushToFirebase(location, cachedIndoorInfo);
         }
     }
 
@@ -116,38 +135,27 @@ public class LiveTrackingService extends Service {
         String action = intent != null ? intent.getStringExtra("ACTION") : null;
         Log.d(TAG, "onStartCommand received action: " + action);
 
-        // Handle Stop Command
         if ("STOP_TRACKING".equals(action) || "STOP_LOCATION".equals(action)) {
             Log.d(TAG, "Stopping Live Tracking Service...");
             stopTracking();
             return START_NOT_STICKY;
         }
 
-        // Initialize Firebase Reference for current device
+        if (!startForegroundSafe()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
         String deviceId = dataPref.getDeviceId();
         if (deviceId == null || deviceId.isEmpty()) {
             deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
         }
 
-        // Sanitize for Realtime Database
         String safeDeviceId = deviceId.replaceAll("[.#$\\[\\]]", "_");
 
         liveRef = FirebaseDatabase.getInstance()
                 .getReference("live_tracking")
                 .child(safeDeviceId);
-
-        // Promote to Foreground Service
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-            } else {
-                startForeground(NOTIFICATION_ID, buildNotification());
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to start foreground service: " + e.getMessage());
-            stopSelf();
-            return START_NOT_STICKY;
-        }
 
         if (!isTracking) {
             startLocationUpdates();
@@ -156,15 +164,46 @@ public class LiveTrackingService extends Service {
         return START_STICKY;
     }
 
+    private boolean startForegroundSafe() {
+        try {
+            Notification notification = buildNotification();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            return true;
+        } catch (SecurityException e) {
+            Log.e(TAG, "Foreground location service blocked by OS: " + e.getMessage());
+            return false;
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private void startLocationUpdates() {
-        fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-            if (location != null) {
-                handleSmartUpload(location);
+        // Immediate indoor + GPS snapshot before the continuous stream warms up
+        IndoorLocationHelper.fetchIndoorLocation(this, result -> {
+            cachedIndoorInfo = result;
+            lastIndoorRefreshTime = System.currentTimeMillis();
+            if (result.latitude != null && result.longitude != null) {
+                Location loc = new Location("indoor_init");
+                loc.setLatitude(result.latitude);
+                loc.setLongitude(result.longitude);
+                if (result.accuracyMeters >= 0f) {
+                    loc.setAccuracy(result.accuracyMeters);
+                }
+                baselineLocation = loc;
+                dataPref.saveBaselineLocation(result.latitude, result.longitude);
+                lastDbWriteTime = System.currentTimeMillis();
+                pushToFirebase(loc, result);
             }
         });
 
-        // 1-Second Update Loop (Hardware stays active, but uploads are throttled)
+        // 1-Second High-Accuracy Fused Loop (combines GPS + Wi-Fi + Cell)
         LocationRequest locationRequest = new LocationRequest.Builder(
                 Priority.PRIORITY_HIGH_ACCURACY, 1000L)
                 .setMinUpdateIntervalMillis(1000L)
@@ -173,7 +212,7 @@ public class LiveTrackingService extends Service {
         try {
             fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
             isTracking = true;
-            Log.d(TAG, "Live tracking updates started.");
+            Log.d(TAG, "Live tracking updates started with Indoor Location support.");
         } catch (SecurityException e) {
             Log.e(TAG, "Location permission missing: " + e.getMessage());
             stopSelf();
@@ -183,13 +222,32 @@ public class LiveTrackingService extends Service {
         }
     }
 
-    private void pushToFirebase(double lat, double lng) {
-        if (liveRef == null) return;
+    private void pushToFirebase(Location location, @Nullable IndoorLocationHelper.IndoorLocationResult indoor) {
+        if (liveRef == null || location == null) return;
 
         Map<String, Object> map = new HashMap<>();
-        map.put("latitude", lat);
-        map.put("longitude", lng);
+        map.put("latitude", location.getLatitude());
+        map.put("longitude", location.getLongitude());
+        map.put("accuracy", location.hasAccuracy() ? Math.round(location.getAccuracy()) : -1);
         map.put("updatedAt", System.currentTimeMillis());
+
+        if (indoor != null) {
+            map.put("environment", indoor.environmentTag);
+            map.put("address", indoor.enrichedAddress);
+            map.put("streetAddress", indoor.streetAddress);
+            if (!indoor.connectedWifi.isEmpty()) {
+                map.put("connectedWifi", indoor.connectedWifi);
+            }
+            if (!indoor.nearbyWifiSummary.isEmpty()) {
+                map.put("nearbyWifi", indoor.nearbyWifiSummary);
+            }
+            if (!indoor.cellTowerInfo.isEmpty()) {
+                map.put("cellTower", indoor.cellTowerInfo);
+            }
+            if (indoor.pressureHpa != null) {
+                map.put("pressureHpa", indoor.pressureHpa);
+            }
+        }
 
         liveRef.setValue(map).addOnFailureListener(e ->
                 Log.e(TAG, "Failed to update Firebase RTDB", e)
@@ -202,6 +260,7 @@ public class LiveTrackingService extends Service {
             Log.d(TAG, "Location updates removed.");
         }
         isTracking = false;
+        isRefreshingIndoor = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE);
@@ -213,12 +272,12 @@ public class LiveTrackingService extends Service {
 
     private Notification buildNotification() {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Gotilo Active")
-                .setContentText("Live tracking service is running...")
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setContentTitle("GotiLo Live Tracking")
+                .setContentText("Monitoring GPS & Indoor Location...")
+                .setSmallIcon(R.drawable.ic_shield_check)
                 .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
     }
 
@@ -230,6 +289,7 @@ public class LiveTrackingService extends Service {
                     NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Used for continuous real-time background tracking");
+            channel.setSound(null, null);
 
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {

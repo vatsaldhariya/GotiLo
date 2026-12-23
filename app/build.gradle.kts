@@ -77,4 +77,5 @@ dependencies {
     implementation ("com.google.firebase:firebase-appcheck-playintegrity")
 
     implementation("androidx.work:work-runtime:2.9.1")
+    implementation("androidx.work:work-runtime:2.9.1")
 }

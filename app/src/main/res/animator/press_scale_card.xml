@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Subtle press for cards: shrink slightly and settle closer to the surface -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="0.985" android:duration="120" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="0.985" android:duration="120" />
+            <objectAnimator android:propertyName="translationZ" android:valueTo="-3dp" android:duration="120" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="1" android:duration="220"
+                android:interpolator="@android:anim/overshoot_interpolator" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="1" android:duration="220"
+                android:interpolator="@android:anim/overshoot_interpolator" />
+            <objectAnimator android:propertyName="translationZ" android:valueTo="0dp" android:duration="220" />
+        </set>
+    </item>
+</selector>

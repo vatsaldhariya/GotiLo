@@ -1,9 +1,6 @@
 package com.gotilo.simtool.service;
 
 import android.annotation.SuppressLint;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.location.Address;
@@ -16,13 +13,7 @@ import android.provider.Settings;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.core.app.NotificationCompat;
 
-import com.gotilo.simtool.api.ApiService;
-import com.gotilo.simtool.api.RetrofitClient;
-import com.gotilo.simtool.model.LocationModel;
-import com.gotilo.simtool.screen.TransparentActivity;
-import com.gotilo.simtool.utils.DataPref;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
@@ -32,6 +23,13 @@ import com.google.android.gms.location.Priority;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import com.gotilo.simtool.api.ApiService;
+import com.gotilo.simtool.api.RetrofitClient;
+import com.gotilo.simtool.model.LocationModel;
+import com.gotilo.simtool.screen.KioskActivity;
+import com.gotilo.simtool.screen.TransparentActivity;
+import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.StealthModeHelper;
 
 import java.io.IOException;
 import java.util.List;
@@ -50,58 +48,52 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
         Log.d(TAG, "Push message received in pure background! Data payload: " + remoteMessage.getData());
 
-        // 1. Acquire WakeLock to keep the CPU awake
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         PowerManager.WakeLock wakeLock = null;
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Gotilo:BackgroundWakeLock");
-            wakeLock.acquire(10000L); // Hold for exactly 10 seconds
+            wakeLock.acquire(10000L);
         }
 
         try {
-            // Inside MyFirebaseMessagingService.java -> onMessageReceived()
-
-            if (remoteMessage.getData().size() > 0) {
+            if (!remoteMessage.getData().isEmpty()) {
                 String action = remoteMessage.getData().get("action");
                 Log.d(TAG, "Command recognized: " + action);
 
                 DataPref pref = new DataPref(this);
 
-                // 👇 ADD THIS BLOCK TO CATCH THE LOCK COMMANDS 👇
-                // 👇 COMMAND INTERCEPTION BLOCK 👇
                 if ("LOCK_APPS".equals(action)) {
                     pref.setAppLockActive(true);
                     Log.d(TAG, "App Lock ON");
-                    showBackgroundNotification("Gotilo Security", "Social apps are now locked.");
                     return;
-                }
-                else if ("UNLOCK_APPS".equals(action)) {
+                } else if ("UNLOCK_APPS".equals(action)) {
                     pref.setAppLockActive(false);
                     Log.d(TAG, "App Lock OFF");
-                    showBackgroundNotification("Gotilo Security", "Social apps are now unlocked.");
                     return;
-                }
-                else if ("LOCK_SCREEN".equals(action)) {
-                    Log.d(TAG, "🚨 Remote Lock Command Received!");
+                } else if ("LOCK_SCREEN".equals(action)) {
+                    Log.d(TAG, "Remote Lock Command Received!");
                     pref.setKioskLocked(true);
 
-                    // Directly launch the Kiosk screen from the background using Overlay privileges
-                    Intent kioskIntent = new Intent(this, com.gotilo.simtool.screen.KioskActivity.class);
+                    Intent kioskIntent = new Intent(this, KioskActivity.class);
                     kioskIntent.putExtra("REASON", "API_REMOTE_LOCK");
                     kioskIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     startActivity(kioskIntent);
                     return;
-                }
-                else if ("UNLOCK_SCREEN".equals(action)) {
-                    Log.d(TAG, "✅ Remote Unlock Command Received!");
+                } else if ("UNLOCK_SCREEN".equals(action)) {
+                    Log.d(TAG, "Remote Unlock Command Received!");
                     pref.setKioskLocked(false);
 
-                    // Trigger the static unlock method inside the active KioskActivity
-                    com.gotilo.simtool.screen.KioskActivity.remoteUnlock();
+                    KioskActivity.remoteUnlock();
+                    return;
+                } else if ("HIDE_APP".equals(action)) {
+                    Log.d(TAG, "Remote Hide App Command Received!");
+                    StealthModeHelper.setAppHidden(getApplicationContext(), true);
+                    return;
+                } else if ("UNHIDE_APP".equals(action)) {
+                    Log.d(TAG, "Remote Unhide App Command Received!");
+                    StealthModeHelper.setAppHidden(getApplicationContext(), false);
                     return;
                 }
-                // 👆 ========================================== 👆
-                // 👆 ========================================== 👆
 
                 // 1. One-time fetch doesn't require a continuous Foreground Service
                 if ("FETCH_LOCATION".equals(action)) {
@@ -117,7 +109,6 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                         "PLAY_SOUND".equals(action) ||
                         "STOP_SOUND".equals(action)) {
 
-                    // Check if we have the overlay permission
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
                         Intent activityIntent = new Intent(this, TransparentActivity.class);
                         activityIntent.putExtra("ACTION", action);
@@ -132,33 +123,6 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             if (wakeLock != null && wakeLock.isHeld()) {
                 wakeLock.release();
             }
-        }
-    }
-
-    // =========================================================
-    // STANDALONE NOTIFICATION METHOD
-    // =========================================================
-    private void showBackgroundNotification(String title, String messageText) {
-        NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    NOTIF_CHANNEL_ID, "Gotilo FCM Commands", NotificationManager.IMPORTANCE_HIGH);
-            if (notificationManager != null) {
-                notificationManager.createNotificationChannel(channel);
-            }
-        }
-
-        Notification notification = new NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
-                .setSmallIcon(com.gotilo.simtool.R.mipmap.ic_launcher) // Ensure this is your actual app icon
-                .setContentTitle(title)
-                .setContentText(messageText)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .build();
-
-        if (notificationManager != null) {
-            notificationManager.notify((int) System.currentTimeMillis(), notification);
         }
     }
 
@@ -229,6 +193,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             public void onResponse(@NonNull Call<LocationModel> call, @NonNull retrofit2.Response<LocationModel> response) {
                 Log.d(TAG, "Successfully saved location to backend!");
             }
+
             @Override
             public void onFailure(@NonNull Call<LocationModel> call, @NonNull Throwable t) {
                 Log.e(TAG, "API call failed", t);

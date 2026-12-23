@@ -4,18 +4,14 @@
     package="com.gotilo.simtool">
 
     <!-- ======================================================= -->
-    <!-- 1. MANDATORY PERMISSIONS (Must be ABOVE application tag)  -->
+    <!-- 1. HARDWARE FEATURES & PACKAGE VISIBILITY               -->
     <!-- ======================================================= -->
-
-    <!-- Network -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
-
-    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>
@@ -24,48 +20,56 @@
         </intent>
     </queries>
 
+    <!-- ======================================================= -->
+    <!-- 2. PERMISSIONS                                          -->
+    <!-- ======================================================= -->
+
+    <!-- Network & Wi-Fi -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Location -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
-    <!-- Hardware Media -->
+    <!-- Camera & Audio -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-    <!-- Android 14+ Foreground Service Permissions (ALL THREE REQUIRED) -->
+    <!-- Foreground Services (Android 14+ Types) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
-    <!-- ADDED THIS BACK: Required for the audio recording FGS -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!-- System Utilities & Background Bypasses -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-
+    <!-- Telephony & SMS -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
-
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- System Utilities & App Updates -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-
     <!-- ======================================================= -->
-    <!-- 2. APPLICATION SETTINGS & SCREENS                       -->
+    <!-- 3. APPLICATION & COMPONENTS                             -->
     <!-- ======================================================= -->
     <application
-        android:allowBackup="true"
         android:name="gotilo"
+        android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
@@ -74,6 +78,7 @@
         android:usesCleartextTraffic="true"
         tools:ignore="ForegroundServicePermission">
 
+        <!-- File Provider (APK Updates & Media Sharing) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"
@@ -84,81 +89,95 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Screen 1: Register Activity (Launcher) -->
+        <!-- =================================================== -->
+        <!-- LAUNCHER ENTRY & STEALTH ICON ALIASES               -->
+        <!-- =================================================== -->
         <activity
             android:name="com.gotilo.simtool.screen.AgreementActivity"
-            android:exported="true">
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.gotilo.simtool.LauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity="com.gotilo.simtool.screen.AgreementActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
+        <activity-alias
+            android:name="com.gotilo.simtool.LauncherStealth"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_stealth_system"
+            android:label="System Service"
+            android:roundIcon="@drawable/ic_stealth_system"
+            android:targetActivity="com.gotilo.simtool.screen.AgreementActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- =================================================== -->
+        <!-- ACTIVITIES                                          -->
+        <!-- =================================================== -->
         <activity
             android:name="com.gotilo.simtool.screen.PermissionActivity"
             android:exported="false" />
 
-        <!-- Screen 2: Login Activity -->
         <activity
             android:name="com.gotilo.simtool.screen.LoginActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".screen.ChangePasswordActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".screen.MpinActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <activity
+            android:name="com.gotilo.simtool.screen.ChangePasswordActivity"
+            android:exported="false" />
+
+        <activity
+            android:name="com.gotilo.simtool.screen.MpinActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
+            android:taskAffinity="com.gotilo.simtool.mpinguard"
             android:windowSoftInputMode="stateAlwaysHidden" />
 
-        <!-- Screen 3: Dashboard Activity -->
         <activity
             android:name="com.gotilo.simtool.screen.DashboardActivity"
             android:exported="false" />
 
-        <!-- Screen 4: Permission Onboarding Activity -->
+        <activity
+            android:name="com.gotilo.simtool.screen.AppSelectionActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name="com.gotilo.simtool.screen.KioskActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
-            android:excludeFromRecents="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.Material3.DayNight.NoActionBar" />
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+            android:turnScreenOn="true" />
 
-        <!-- Boot & Shutdown Receiver -->
-        <receiver
-            android:name="com.gotilo.simtool.utils.BootReceiver"
-            android:enabled="true"
-            android:exported="true"
-            android:directBootAware="true">
-            <intent-filter>
-                <!-- 👇 ADDED THE MISSING BOOT COMMANDS 👇 -->
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+        <activity
+            android:name="com.gotilo.simtool.screen.TransparentActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-                <!-- Keeps your shutdown commands -->
-                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
-                <action android:name="android.intent.action.QUICKBOOT_POWEROFF" />
-            </intent-filter>
-        </receiver>
-
-        <!-- SIM Card Change Receiver -->
-        <receiver
-            android:name="com.gotilo.simtool.utils.SimChangeReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.SIM_STATE_CHANGED" />
-                <action android:name="android.telephony.action.SIM_CARD_STATE_CHANGED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Firebase Messaging Service -->
+        <!-- =================================================== -->
+        <!-- SERVICES                                            -->
+        <!-- =================================================== -->
         <service
             android:name="com.gotilo.simtool.service.MyFirebaseMessagingService"
             android:exported="false">
@@ -167,25 +186,11 @@
             </intent-filter>
         </service>
 
-        <!-- FIXED: Reverted back to the Transparent theme -->
-        <activity
-            android:name="com.gotilo.simtool.screen.TransparentActivity"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true"
-            android:taskAffinity="" />
-
-        <activity
-            android:name="com.gotilo.simtool.screen.AppSelectionActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- Location Foreground Service -->
         <service
             android:name="com.gotilo.simtool.service.LiveTrackingService"
-            android:foregroundServiceType="location"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
-        <!-- Media Foreground Service (Camera & Mic) -->
         <service
             android:name="com.gotilo.simtool.service.MediaCaptureService"
             android:exported="false"
@@ -195,6 +200,15 @@
             android:name="com.gotilo.simtool.service.AlarmService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name="com.gotilo.simtool.service.MotionGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Anti-theft motion, proximity, and charger-removal monitoring" />
+        </service>
 
         <service
             android:name="com.gotilo.simtool.service.YourAccessibilityService"
@@ -209,10 +223,59 @@
                 android:resource="@xml/app_blocker_config" />
         </service>
 
+        <!-- =================================================== -->
+        <!-- BROADCAST RECEIVERS                                 -->
+        <!-- =================================================== -->
+        <receiver
+            android:name="com.gotilo.simtool.utils.BootReceiver"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <!-- Step 1: Fires before first unlock (Direct Boot) -->
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+
+                <!-- Step 2: Fires immediately after unlock & full boot -->
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+
+                <!-- Graceful shutdown detection -->
+                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
+                <action android:name="android.intent.action.QUICKBOOT_POWEROFF" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.gotilo.simtool.utils.SecretCodeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <action android:name="android.telephony.action.SECRET_CODE" />
+                <data
+                    android:host="4433"
+                    android:scheme="android_secret_code" />
+                <data
+                    android:host="468456"
+                    android:scheme="android_secret_code" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.gotilo.simtool.utils.SimChangeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SIM_STATE_CHANGED" />
+                <action android:name="android.telephony.action.SIM_CARD_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name="com.gotilo.simtool.service.MyAdminReceiver"
-            android:permission="android.permission.BIND_DEVICE_ADMIN"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
                 android:resource="@xml/device_admin" />
@@ -223,8 +286,8 @@
 
         <receiver
             android:name="com.gotilo.simtool.utils.SmsCommandReceiver"
-            android:permission="android.permission.BROADCAST_SMS"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
             <intent-filter android:priority="999">
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>

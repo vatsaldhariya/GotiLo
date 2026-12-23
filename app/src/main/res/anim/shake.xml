@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wrong PIN shake -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="420" android:fromXDelta="0" android:toXDelta="14dp"
+    android:interpolator="@anim/shake_cycle" />

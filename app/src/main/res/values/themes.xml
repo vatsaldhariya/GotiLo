@@ -1,8 +1,54 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme for all standard Activities -->
-    <style name="Base.Theme.Gotilo" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Standard full-screen settings -->
-        <item name="android:windowBackground">#090D17</item>
+    <!-- GotiLo light theme, matched to gotilomyphone.xyz -->
+    <style name="Base.Theme.Gotilo" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/brand</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_container</item>
+        <item name="colorOnPrimaryContainer">@color/brand</item>
+        <item name="colorSecondary">@color/brand_blue</item>
+        <item name="colorOnSecondary">@color/on_primary</item>
+        <item name="colorTertiary">@color/brand_teal</item>
+        <item name="colorError">@color/danger</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorOutline">@color/stroke</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_hint</item>
+        <item name="colorControlActivated">@color/brand</item>
+
+        <!-- Plus Jakarta Sans everywhere (website body font) -->
+        <item name="android:fontFamily">@font/jakarta</item>
+        <item name="fontFamily">@font/jakarta</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.Gotilo.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Gotilo.BodyMedium</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.Gotilo.LabelLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.Gotilo.TitleMedium</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Gotilo.Headline</item>
+
+        <!-- Default widget styles -->
+        <item name="materialButtonStyle">@style/Widget.Gotilo.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.Gotilo.Button.Outlined</item>
+        <item name="textInputStyle">@style/Widget.Gotilo.TextInput</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Gotilo.AlertDialog</item>
+        <item name="android:dialogTheme">@style/Theme.Gotilo.Dialog</item>
+
+        <!-- Screen transitions for every activity -->
+        <item name="android:windowAnimationStyle">@style/Animation.Gotilo.Activity</item>
+
+        <!-- Soft, airy shadows -->
+        <item name="android:spotShadowAlpha">0.22</item>
+        <item name="android:ambientShadowAlpha">0.06</item>
+
+        <!-- Light system bars -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+
+        <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowIsTranslucent">false</item>
@@ -10,12 +56,32 @@
 
     <style name="Theme.Gotilo" parent="Base.Theme.Gotilo" />
 
-    <!-- Use this ONLY for popups/overlays in AndroidManifest.xml if specifically needed -->
     <style name="Theme.Gotilo.DialogOverlay" parent="Base.Theme.Gotilo">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowIsFloating">true</item>
         <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <!-- Text styles -->
+    <style name="TextAppearance.Gotilo.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/jakarta</item><item name="android:fontFamily">@font/jakarta</item>
+    </style>
+    <style name="TextAppearance.Gotilo.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/jakarta</item><item name="android:fontFamily">@font/jakarta</item>
+    </style>
+    <style name="TextAppearance.Gotilo.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/jakarta</item><item name="android:fontFamily">@font/jakarta</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+    <style name="TextAppearance.Gotilo.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">@font/jakarta</item><item name="android:fontFamily">@font/jakarta</item>
+    </style>
+    <!-- Website headline: DM Serif Display -->
+    <style name="TextAppearance.Gotilo.Headline" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">@font/dm_serif_display</item><item name="android:fontFamily">@font/dm_serif_display</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:letterSpacing">-0.01</item>
     </style>
 </resources>

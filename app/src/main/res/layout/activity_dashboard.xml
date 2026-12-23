@@ -1,423 +1,878 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_ambient_glow"
-    android:fillViewport="true"
     android:fitsSystemWindows="true"
-    android:overScrollMode="never">
+    android:orientation="vertical">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <!-- FIXED TOP SECTION: Top Bar + Profile Card + Section Header -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
         android:paddingHorizontal="20dp"
-        android:paddingTop="28dp"
-        android:paddingBottom="36dp">
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp">
 
-        <!-- TOP BRAND EYEBROW -->
-        <TextView
-            android:id="@+id/tvDashboardEyebrow"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:letterSpacing="0.18"
-            android:text="GOTILO PROTECTION"
-            android:textColor="#8B5CF6"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <!-- PROFILE CARD -->
+        <!-- TOP BAR: Logo + Brand Wordmark + Live Status Pill -->
         <LinearLayout
-            android:id="@+id/profileHeaderCard"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_card_glass"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingHorizontal="20dp"
-            android:paddingVertical="24dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tvDashboardEyebrow">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <FrameLayout
-                android:id="@+id/avatarBadge"
-                android:layout_width="76dp"
-                android:layout_height="76dp"
-                android:background="@drawable/bg_avatar_ring">
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/bg_logo_circle"
+                android:elevation="6dp"
+                android:outlineAmbientShadowColor="@color/brand_blue"
+                android:outlineSpotShadowColor="@color/brand_blue">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shield_check"
+                    app:tint="@color/on_primary" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/tvAvatarInitial"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="@font/dm_serif_display"
+                    android:includeFontPadding="false"
+                    android:text="GotiLo"
+                    android:textColor="@color/text_primary"
+                    android:textSize="25sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/jakarta_500"
+                    android:text="Anti-Theft Console"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvDashboardEyebrow"
+                style="@style/Gotilo.Text.Eyebrow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_status_pill_green"
+                android:drawableStart="@drawable/dot_success"
+                android:drawablePadding="7dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:text="Protected"
+                android:textColor="@color/success" />
+        </LinearLayout>
+
+        <!-- HERO PROFILE & PROTECTION OVERVIEW CARD -->
+        <LinearLayout
+            android:id="@+id/profileHeaderCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_profile_card"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="10dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:outlineAmbientShadowColor="@color/shadow"
+            android:outlineSpotShadowColor="@color/shadow"
+            android:paddingHorizontal="18dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="16dp">
+
+            <!-- Avatar with Radar Rings & Ambient Halo -->
+            <FrameLayout
+                android:layout_width="124dp"
+                android:layout_height="124dp"
+                android:clipChildren="false">
+
+                <View
+                    android:id="@+id/viewRadarPulse"
+                    android:layout_width="124dp"
+                    android:layout_height="124dp"
                     android:layout_gravity="center"
-                    android:text="U"
-                    android:textColor="#FFFFFF"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    android:alpha="0.75"
+                    android:background="@drawable/bg_radar_rings" />
+
+                <View
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_avatar_glow" />
+
+                <FrameLayout
+                    android:id="@+id/avatarBadge"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_avatar_ring"
+                    android:elevation="10dp"
+                    android:outlineAmbientShadowColor="@color/brand_blue"
+                    android:outlineSpotShadowColor="@color/brand_blue">
+
+                    <TextView
+                        android:id="@+id/tvAvatarInitial"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:fontFamily="@font/dm_serif_display"
+                        android:text="U"
+                        android:textColor="@color/on_primary"
+                        android:textSize="32sp" />
+                </FrameLayout>
             </FrameLayout>
 
             <TextView
                 android:id="@+id/tvUserName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:letterSpacing="-0.02"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/dm_serif_display"
                 android:text="Loading Name..."
-                android:textColor="#FFFFFF"
-                android:textSize="21sp"
-                android:textStyle="bold" />
+                android:textColor="@color/text_primary"
+                android:textSize="25sp" />
 
             <TextView
                 android:id="@+id/tvUserEmail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:letterSpacing="0.02"
+                android:layout_marginTop="2dp"
+                android:fontFamily="@font/jakarta_500"
                 android:text="Loading email..."
                 android:textAlignment="center"
-                android:textColor="#8B9BB4"
-                android:textSize="13.5sp" />
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
 
-            <!-- Active Protection Pill -->
-            <com.google.android.material.card.MaterialCardView
+            <TextView
+                android:id="@+id/tvLiveMonitorPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                app:cardBackgroundColor="#1A4CAF50"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeColor="#334CAF50"
-                app:strokeWidth="1dp">
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_status_pill"
+                android:drawableStart="@drawable/dot_success"
+                android:drawablePadding="8dp"
+                android:fontFamily="@font/jakarta_700"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:text="Device monitored · Active now"
+                android:textColor="@color/success"
+                android:textSize="12sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:letterSpacing="0.06"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="5dp"
-                    android:text="●  DEVICE MONITORED"
-                    android:textColor="#4CAF50"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- SECTION LABEL -->
-        <TextView
-            android:id="@+id/tvControlsLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:letterSpacing="0.14"
-            android:text="SECURITY CONTROLS"
-            android:textColor="#64748B"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/profileHeaderCard" />
-
-        <!-- SECURITY CONTROLS CONTAINER -->
+        <!-- SECTION HEADER (Pinned right above scrolling modules) -->
         <LinearLayout
-            android:id="@+id/securityControlsContainer"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:id="@+id/tvControlsLabel"
+                style="@style/Gotilo.Text.Section"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Security controls" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/jakarta_600"
+                android:text="5 modules"
+                android:textColor="@color/text_hint"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- SCROLLABLE MODULES SECTION ONLY -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:fadingEdgeLength="14dp"
+        android:fillViewport="true"
+        android:overScrollMode="never"
+        android:requiresFadingEdge="vertical"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:animateLayoutChanges="true"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tvControlsLabel">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="40dp">
 
-            <!-- CARD 0: 1-YEAR LICENSE COUNTDOWN -->
+            <!-- SECURITY CONTROL CARDS -->
             <LinearLayout
+                android:id="@+id/securityControlsContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_card_glass"
-                android:orientation="vertical"
-                android:padding="20dp">
+                android:animateLayoutChanges="true"
+                android:clipChildren="false"
+                android:layoutAnimation="@anim/layout_fade_up"
+                android:orientation="vertical">
 
+                <!-- EMERGENCY SIREN STOP BANNER (Shown only while siren is ringing) -->
                 <LinearLayout
+                    android:id="@+id/cardActiveSirenBanner"
+                    style="@style/Gotilo.Card"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Plan Validity"
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        app:cardBackgroundColor="#090D17"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="#23304A"
-                        app:strokeWidth="1dp">
-
-                        <TextView
-                            android:id="@+id/tvPlanStatusBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="4dp"
-                            android:text="1-YEAR ACTIVE"
-                            android:textColor="#4CAF50"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvCountdownTimer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:fontFamily="monospace"
-                    android:text="365d : 00h : 00m : 00s"
-                    android:textColor="#38BDF8"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:lineSpacingExtra="3dp"
-                    android:text="Contact your retailer before expiry to renew and keep protection active."
-                    android:textColor="#8B9BB4"
-                    android:textSize="12.5sp" />
-            </LinearLayout>
-
-            <!-- CARD 1: ACCESSIBILITY SHIELD -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_card_glass"
-                android:orientation="vertical"
-                android:padding="20dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        app:cardBackgroundColor="#1F8B5CF6"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_lock"
-                            app:tint="#8B5CF6" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Accessibility Shield"
-                            android:textColor="#FFFFFF"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Anti-tamper &amp; App Lock"
-                            android:textColor="#64748B"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        app:cardBackgroundColor="#090D17"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="#23304A"
-                        app:strokeWidth="1dp">
-
-                        <TextView
-                            android:id="@+id/tvAccessibilityStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="4dp"
-                            android:text="OFF"
-                            android:textColor="#EF4444"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:lineSpacingExtra="3dp"
-                    android:text="Blocks unauthorized power menu access, status bar toggles on the lock screen, and locked apps."
-                    android:textColor="#8B9BB4"
-                    android:textSize="13sp" />
-
-                <!-- Banking & Compatibility Notice Box -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    app:cardBackgroundColor="#14F59E0B"
-                    app:cardCornerRadius="12dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="#40F59E0B"
-                    app:strokeWidth="1dp">
+                    android:layout_marginBottom="16dp"
+                    android:visibility="gone">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_pill_danger"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_shield_check"
+                            app:tint="@color/danger" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Emergency Siren Active"
+                                android:textColor="@color/danger" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="MPIN verified · Safe to silence alarm" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnStopActiveSiren"
+                        style="@style/Widget.Gotilo.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Stop Loud Siren"
+                        app:backgroundTint="@color/danger" />
+                </LinearLayout>
+
+                <!-- CARD 1: PLAN VALIDITY (Blue Accent) -->
+                <LinearLayout
+                    style="@style/Gotilo.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_icon_blue_box"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_history" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Plan validity" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Remaining protection window" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvPlanStatusBadge"
+                            style="@style/Gotilo.Text.Chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_status_pill_green"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="5dp"
+                            android:text="1-YEAR ACTIVE"
+                            android:textColor="@color/success" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvCountdownTimer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/bg_timer_box"
+                        android:fontFamily="@font/jakarta_800"
+                        android:gravity="center"
+                        android:letterSpacing="0.04"
+                        android:paddingVertical="15dp"
+                        android:text="365d : 00h : 00m : 00s"
+                        android:textColor="@color/brand"
+                        android:textSize="21sp" />
+
+                    <TextView
+                        style="@style/Gotilo.Text.CardCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:text="Renew with your retailer before expiry to keep theft protection uninterrupted." />
+                </LinearLayout>
+
+                <!-- CARD 2: ACCESSIBILITY SHIELD (Violet Accent) -->
+                <LinearLayout
+                    style="@style/Gotilo.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_icon_violet_box"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_shield_check" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Accessibility Shield" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Anti-tamper, Settings MPIN &amp; App Lock" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvAccessibilityStatus"
+                            style="@style/Gotilo.Text.Chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="OFF"
+                            android:textColor="@color/danger" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Gotilo.Text.CardBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Guards your power menu, lock-screen quick toggles, sensitive system settings, and restricted apps." />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_notice_warning"
+                        android:gravity="top"
+                        android:orientation="horizontal"
                         android:padding="12dp">
 
                         <TextView
-                            android:layout_width="match_parent"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:letterSpacing="0.03"
-                            android:text="⚠  Important Notice"
-                            android:textColor="#FBBF24"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
+                            android:layout_marginEnd="10dp"
+                            android:text="⚠"
+                            android:textColor="@color/warning"
+                            android:textSize="15sp" />
 
-                        <TextView
-                            android:layout_width="match_parent"
+                        <LinearLayout
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:lineSpacingExtra="3dp"
-                            android:text="If you face any issues with banking apps or other apps while Accessibility is ON, please turn it OFF temporarily. Remember to turn it back ON after your work is done to keep your device secure."
-                            android:textColor="#FDE68A"
-                            android:textSize="12sp" />
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jakarta_700"
+                                android:text="Using a banking app?"
+                                android:textColor="@color/warning_text"
+                                android:textSize="12.5sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:lineSpacingExtra="2dp"
+                                android:text="If any banking app asks to disable Accessibility, pause it temporarily and switch it back ON once done."
+                                android:textColor="@color/warning_text"
+                                android:textSize="12sp" />
+                        </LinearLayout>
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnToggleAccessibility"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="16dp"
-                    android:letterSpacing="0.02"
-                    android:text="Turn ON Accessibility"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14.5sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#8B5CF6"
-                    app:cornerRadius="12dp"
-                    app:rippleColor="#33FFFFFF" />
-            </LinearLayout>
-
-            <!-- CARD 2: SELECT APPS TO BLOCK -->
-            <LinearLayout
-                android:id="@+id/cardAppSelection"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_card_glass"
-                android:orientation="vertical"
-                android:padding="20dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        app:cardBackgroundColor="#1F38BDF8"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_secure_lock"
-                            app:tint="#38BDF8" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnToggleAccessibility"
+                        style="@style/Widget.Gotilo.Button"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Locked Apps"
-                            android:textColor="#FFFFFF"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Manage restricted applications"
-                            android:textColor="#64748B"
-                            android:textSize="12sp" />
-                    </LinearLayout>
+                        android:layout_marginTop="16dp"
+                        android:text="Turn ON Accessibility"
+                        app:icon="@drawable/ic_shield_check" />
                 </LinearLayout>
 
-                <TextView
+                <!-- CARD 3: LOCKED APPS (Green Accent, Full Card Clickable) -->
+                <LinearLayout
+                    android:id="@+id/cardAppSelection"
+                    style="@style/Gotilo.Card.Clickable"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:lineSpacingExtra="3dp"
-                    android:text="Choose which applications Gotilo should restrict access to when Accessibility Shield is active."
-                    android:textColor="#8B9BB4"
-                    android:textSize="13sp" />
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_card_glass"
+                    android:elevation="6dp"
+                    android:foreground="@drawable/fg_card_ripple"
+                    android:orientation="vertical"
+                    android:outlineAmbientShadowColor="@color/shadow"
+                    android:outlineSpotShadowColor="@color/shadow"
+                    android:padding="20dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSelectApps"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_icon_green_box"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_secure_lock" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Locked apps" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Manage restricted applications" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_chevron_right"
+                            app:tint="@color/text_hint" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Gotilo.Text.CardBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Choose which apps GotiLo blocks automatically while the Accessibility Shield is active." />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSelectApps"
+                        style="@style/Widget.Gotilo.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="Choose apps to lock"
+                        app:icon="@drawable/ic_lock" />
+                </LinearLayout>
+
+                <!-- CARD 4: STEALTH MODE / HIDE APP ICON -->
+                <LinearLayout
+                    style="@style/Gotilo.Card"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="16dp"
-                    android:letterSpacing="0.02"
-                    android:text="Choose Apps to Lock"
-                    android:textAllCaps="false"
-                    android:textColor="#8B5CF6"
-                    android:textSize="14.5sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="#090D17"
-                    app:cornerRadius="12dp"
-                    app:rippleColor="#338B5CF6"
-                    app:strokeColor="#8B5CF6"
-                    app:strokeWidth="1.2dp" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_icon_tile"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_settings" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Stealth app icon" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Hide from app drawer &amp; recent apps" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvStealthStatus"
+                            style="@style/Gotilo.Text.Chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="VISIBLE"
+                            android:textColor="@color/text_muted" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Gotilo.Text.CardBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Completely hides GotiLo from your app drawer and Recent Apps. Dial *#*#468456#*#* or use the Web Command Center to unhide anytime." />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnToggleStealthIcon"
+                        style="@style/Widget.Gotilo.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="Hide App (Stealth Mode)"
+                        app:icon="@drawable/ic_settings" />
+                </LinearLayout>
+
+                <!-- CARD 5: SNATCH, POCKET & CHARGER ALARM -->
+                <LinearLayout
+                    style="@style/Gotilo.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            style="@style/Gotilo.IconTile"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_icon_blue_box"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_shield_check" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Theft Alarms" />
+
+                            <TextView
+                                style="@style/Gotilo.Text.CardCaption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Snatch, Pocket &amp; Charger guards" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvMotionGuardStatus"
+                            style="@style/Gotilo.Text.Chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_chip_neutral"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="5dp"
+                            android:text="OFF"
+                            android:textColor="@color/text_muted" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/Gotilo.Text.CardBody"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Blasts the un-mutable siren and captures intruder media if your phone is snatched, pickpocketed, or unplugged while locked." />
+
+                    <!-- Row 1: Snatch Alarm -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_stat_chip"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jakarta_700"
+                                android:text="Snatch Alarm"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jakarta_500"
+                                android:text="Triggers on sudden violent yank (5s arm delay)"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchSnatchAlarm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <!-- Row 2: Pocket Alarm -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_stat_chip"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jakarta_700"
+                                android:text="Pocket Alarm"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jakarta_500"
+                                android:text="Alarms if pulled from pocket while locked"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchPocketAlarm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <!-- Row 3: Charger Alarm -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_stat_chip"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jakarta_700"
+                                android:text="Charger Alarm"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jakarta_500"
+                                android:text="Alarms if unplugged while device is locked"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchChargerAlarm"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <!-- Row 4: 5% Last-Chance Alert -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_stat_chip"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jakarta_700"
+                                android:text="5% Last-Chance Alert"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jakarta_500"
+                                android:text="Auto-sends GPS, media &amp; SMS at 5% battery"
+                                android:textColor="@color/text_muted"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchLowBatteryAlert"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
-        </LinearLayout>
+            <!-- FOOTER -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="30dp"
+                android:gravity="center"
+                android:orientation="horizontal">
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
-</ScrollView>
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shield_check"
+                    app:tint="@color/text_hint" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/dm_serif_display"
+                    android:text="Your phone’s ultimate safety net."
+                    android:textColor="@color/text_hint"
+                    android:textSize="15.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

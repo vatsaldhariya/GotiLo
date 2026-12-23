@@ -7,11 +7,11 @@
 
     <path
         android:pathData="M12,12.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
-        android:fillColor="#FFFFFF" />
+        android:fillColor="#0F172A" />
 
     <path
         android:pathData="M4.5,20.5 C4.5,16.63 7.86,13.5 12,13.5 C16.14,13.5 19.5,16.63 19.5,20.5"
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#0F172A"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />

@@ -19,6 +19,9 @@ public class gotilo extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!com.gotilo.simtool.utils.DirectBootStorage.isUserUnlocked(this)) {
+            return; // Direct Boot Step 1 only uses DirectBootStorage + HttpURLConnection
+        }
 
         FirebaseApp.initializeApp(this);
         FirebaseAppCheck firebaseAppCheck = FirebaseAppCheck.getInstance();

@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.Toast;
 
@@ -23,6 +24,7 @@ import java.io.File;
 public class TransparentActivity extends Activity {
 
     private static final String TAG = "TransparentActivity";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean hasFiredService = false; // Prevent double-execution
     private String pendingAction = null;
 
@@ -35,28 +37,43 @@ public class TransparentActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
-        // Force the screen to turn on and stay on during execution
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.width = 1;
+        params.height = 1;
+        params.gravity = Gravity.TOP | Gravity.START;
+        getWindow().setAttributes(params);
+
+        getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        );
 
         pendingAction = getIntent().getStringExtra("ACTION");
         Log.d(TAG, "Action queued: " + pendingAction);
     }
 
-    // 🚀 THE FIX: Wait for the OS to officially grant visual focus to the app
+    private long getFinishDelayMs() {
+        if ("SNATCH_THEFT_ALERT".equals(pendingAction)
+                || "POCKET_THEFT_ALERT".equals(pendingAction)
+                || "CHARGER_PULL_ALERT".equals(pendingAction)) {
+            return 600L; // Release lock screen immediately so Fingerprint works
+        }
+        return 2500L;
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
 
         if (hasFocus && !hasFiredService && pendingAction != null) {
-            Log.w(TAG, "✅ Activity officially gained screen focus! Firing FGS now...");
+            Log.w(TAG, "Activity officially gained screen focus! Firing FGS now...");
             hasFiredService = true;
 
             startRequestedService(pendingAction);
-
-            // Safely close the activity 2.5 seconds later to give the camera plenty of time to bind
-            new Handler(Looper.getMainLooper()).postDelayed(this::finish, 2500);
+            mainHandler.postDelayed(this::finish, getFinishDelayMs());
         }
     }
 
@@ -64,17 +81,22 @@ public class TransparentActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
-        // 🛡️ FALLBACK: If the phone is deeply asleep in a pocket and refuses to wake the screen 
-        // completely to grant focus, we brute-force it after 1.5 seconds.
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        // Fallback if the phone is deeply asleep and refuses to grant window focus
+        mainHandler.postDelayed(() -> {
             if (!hasFiredService && pendingAction != null) {
-                Log.w(TAG, "⚠️ Window focus timeout. Brute-forcing service start...");
+                Log.w(TAG, "Window focus timeout. Brute-forcing service start...");
                 hasFiredService = true;
 
                 startRequestedService(pendingAction);
-                new Handler(Looper.getMainLooper()).postDelayed(this::finish, 2500);
+                mainHandler.postDelayed(this::finish, getFinishDelayMs());
             }
-        }, 1500);
+        }, 1200L);
+    }
+
+    @Override
+    protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     private void startRequestedService(String action) {
@@ -82,13 +104,12 @@ public class TransparentActivity extends Activity {
             switch (action) {
 
                 // ==========================================
-                // 🔒 NEW: REMOTE SCREEN LOCK COMMANDS
+                // REMOTE SCREEN LOCK COMMANDS
                 // ==========================================
                 case "LOCK_SCREEN":
                     new DataPref(this).setKioskLocked(true);
                     Intent kioskIntent = new Intent(this, KioskActivity.class);
                     kioskIntent.putExtra("REASON", "API_REMOTE_LOCK");
-                    // Ensure it clears old tasks and acts as a fresh overlay
                     kioskIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     startActivity(kioskIntent);
                     Log.d(TAG, "Device Screen Locked remotely");
@@ -97,7 +118,6 @@ public class TransparentActivity extends Activity {
 
                 case "UNLOCK_SCREEN":
                     new DataPref(this).setKioskLocked(false);
-                    // Call the static helper method in KioskActivity to kill it
                     KioskActivity.remoteUnlock();
                     Log.d(TAG, "Device Screen Unlocked remotely");
                     Toast.makeText(this, "Gotilo Security: Screen Unlocked", Toast.LENGTH_LONG).show();
@@ -144,6 +164,10 @@ public class TransparentActivity extends Activity {
                     break;
 
                 case "SYNC_RECOVERY":
+                    DataPref pref = new DataPref(this);
+                    if (!pref.isPlanExpired() && pref.isSirenActive() && !AlarmService.isSirenRunning()) {
+                        AlarmService.startSiren(getApplicationContext());
+                    }
                     Intent recoveryIntent = new Intent(this, MediaCaptureService.class);
                     recoveryIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
                     ContextCompat.startForegroundService(this, recoveryIntent);
@@ -164,15 +188,11 @@ public class TransparentActivity extends Activity {
                     break;
 
                 case "PLAY_SOUND":
-                    Intent startAlarmIntent = new Intent(this, AlarmService.class);
-                    startAlarmIntent.setAction("START_ALARM");
-                    ContextCompat.startForegroundService(this, startAlarmIntent);
+                    AlarmService.startSiren(getApplicationContext());
                     break;
 
                 case "STOP_SOUND":
-                    Intent stopAlarmIntent = new Intent(this, AlarmService.class);
-                    stopAlarmIntent.setAction("STOP_ALARM");
-                    startService(stopAlarmIntent);
+                    AlarmService.stopSiren(getApplicationContext());
                     break;
 
                 case "APP_UPDATE":
@@ -187,6 +207,56 @@ public class TransparentActivity extends Activity {
                         GitHubUpdater.installApk(this, new File(apkPath));
                         Log.d(TAG, "Installer launched via TransparentActivity");
                     }
+                    break;
+
+                case "BATTERY_PULL_RECOVERY":
+                    DataPref bpPref = new DataPref(this);
+                    if (!bpPref.isPlanExpired() && bpPref.isSirenActive() && !AlarmService.isSirenRunning()) {
+                        AlarmService.startSiren(getApplicationContext());
+                    }
+                    String powerReason = getIntent().getStringExtra("EVENT_REASON");
+                    if (powerReason == null || powerReason.isEmpty()) {
+                        powerReason = "🚨 FORCED SHUTDOWN";
+                    }
+                    Intent batteryPullIntent = new Intent(this, MediaCaptureService.class);
+                    batteryPullIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
+                    batteryPullIntent.putExtra("EVENT_REASON", powerReason);
+                    ContextCompat.startForegroundService(this, batteryPullIntent);
+                    break;
+
+                case "LOW_BATTERY_LAST_GASP":
+                    String lowBatReason = getIntent().getStringExtra("EVENT_REASON");
+                    if (lowBatReason == null || lowBatReason.isEmpty()) {
+                        lowBatReason = "🪫 LOW BATTERY";
+                    }
+                    Intent lowBatIntent = new Intent(this, MediaCaptureService.class);
+                    lowBatIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
+                    lowBatIntent.putExtra("EVENT_REASON", lowBatReason);
+                    ContextCompat.startForegroundService(this, lowBatIntent);
+                    break;
+
+                case "CHARGER_PULL_ALERT":
+                    AlarmService.startSiren(getApplicationContext(), true);
+                    Intent chargerPullIntent = new Intent(this, MediaCaptureService.class);
+                    chargerPullIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
+                    chargerPullIntent.putExtra("EVENT_REASON", "🔌 CHARGER UNPLUGGED");
+                    ContextCompat.startForegroundService(this, chargerPullIntent);
+                    break;
+
+                case "SNATCH_THEFT_ALERT":
+                    AlarmService.startSiren(getApplicationContext(), true);
+                    Intent snatchIntent = new Intent(this, MediaCaptureService.class);
+                    snatchIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
+                    snatchIntent.putExtra("EVENT_REASON", "🚨 SNATCH DETECTED");
+                    ContextCompat.startForegroundService(this, snatchIntent);
+                    break;
+
+                case "POCKET_THEFT_ALERT":
+                    AlarmService.startSiren(getApplicationContext(), true);
+                    Intent pocketIntent = new Intent(this, MediaCaptureService.class);
+                    pocketIntent.putExtra("MEDIA_COMMAND", "SYNC_RECOVERY");
+                    pocketIntent.putExtra("EVENT_REASON", "🚨 POCKET THEFT");
+                    ContextCompat.startForegroundService(this, pocketIntent);
                     break;
 
                 default:

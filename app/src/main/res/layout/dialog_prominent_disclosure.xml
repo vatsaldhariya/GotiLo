@@ -1,41 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-
     <androidx.cardview.widget.CardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        app:cardBackgroundColor="#090D17"
-        app:cardCornerRadius="16dp"
-        app:cardElevation="8dp"
+        app:cardBackgroundColor="@color/surface"
+        app:cardCornerRadius="28dp"
+        app:cardElevation="12dp"
         app:cardUseCompatPadding="true">
-
         <!-- ScrollView prevents the bottom buttons from ever being clipped on small screens -->
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_card_glass"
             android:fadeScrollbars="false"
             android:fillViewport="true">
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="20dp">
-
                 <!-- Security Shield Icon -->
                 <ImageView
                     android:id="@+id/dialogIcon"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
                     android:layout_gravity="center_horizontal"
                     android:layout_marginBottom="14dp"
                     android:src="@drawable/ic_secure_lock"
-                    app:tint="#8B5CF6" />
+                    style="@style/Gotilo.IconTile"
+                    android:padding="14dp" />
 
                 <!-- Title -->
                 <TextView
@@ -44,9 +41,9 @@
                     android:layout_height="wrap_content"
                     android:letterSpacing="-0.01"
                     android:textAlignment="center"
-                    android:textColor="#FFFFFF"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:textColor="@color/text_primary"
+                    android:textSize="24sp"
+                    android:fontFamily="@font/dm_serif_display" />
 
                 <!-- Disclosure Message -->
                 <TextView
@@ -55,7 +52,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:lineSpacingExtra="5dp"
-                    android:textColor="#8B9BB4"
+                    android:textColor="@color/text_secondary"
                     android:textSize="14.5sp" />
 
                 <!-- Buttons Area -->
@@ -65,22 +62,15 @@
                     android:layout_marginTop="24dp"
                     android:orientation="horizontal"
                     android:weightSum="2">
-
                     <!-- Cancel Button -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDialogCancel"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        style="@style/Widget.Gotilo.Button.Outlined"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="48dp"
-                        android:text="Cancel"
-                        android:textColor="#8B9BB4"
-                        android:textStyle="bold"
-                        app:rippleColor="#338B9BB4" />
+                        android:text="Cancel" />
 
                     <!-- Agree Button -->
                     <com.google.android.material.button.MaterialButton
@@ -89,15 +79,8 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="48dp"
                         android:text="Agree"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        app:backgroundTint="#8B5CF6"
-                        app:cornerRadius="12dp"
-                        app:rippleColor="#33FFFFFF" />
+                        style="@style/Widget.Gotilo.Button" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>

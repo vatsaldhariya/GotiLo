@@ -7,23 +7,23 @@
 
     <path
         android:pathData="M12,12 m-8.5,0 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0"
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#0F172A"
         android:strokeWidth="1.5"
         android:fillColor="#00000000" />
 
     <path
         android:pathData="M12,12 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#0F172A"
         android:strokeWidth="1.5"
         android:fillColor="#00000000" />
 
     <path
         android:pathData="M12,12 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"
-        android:fillColor="#FFFFFF" />
+        android:fillColor="#0F172A" />
 
     <path
         android:pathData="M12,1.5 L12,4.5 M12,19.5 L12,22.5 M1.5,12 L4.5,12 M19.5,12 L22.5,12"
-        android:strokeColor="#FFFFFF"
+        android:strokeColor="#0F172A"
         android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />

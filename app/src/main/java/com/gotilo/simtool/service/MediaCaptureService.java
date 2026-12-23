@@ -18,17 +18,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
-
 import android.util.Size;
-import androidx.camera.core.resolutionselector.ResolutionSelector;
-import androidx.camera.core.resolutionselector.ResolutionStrategy;
-import androidx.camera.video.FallbackStrategy;
 
 import androidx.annotation.NonNull;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.video.FallbackStrategy;
 import androidx.camera.video.FileOutputOptions;
 import androidx.camera.video.Quality;
 import androidx.camera.video.QualitySelector;
@@ -40,16 +39,17 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LifecycleService;
 
-import com.gotilo.simtool.api.ApiCaller;
-import com.gotilo.simtool.model.EventModel;
-import com.gotilo.simtool.model.MediaModel;
-import com.gotilo.simtool.model.SimModel;
-import com.gotilo.simtool.utils.DataPref;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.firebase.storage.FirebaseStorage;
 import com.google.firebase.storage.StorageReference;
+import com.gotilo.simtool.api.ApiCaller;
+import com.gotilo.simtool.model.EventModel;
+import com.gotilo.simtool.model.MediaModel;
+import com.gotilo.simtool.model.SimModel;
+import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.IndoorLocationHelper;
 
 import java.io.File;
 import java.io.IOException;
@@ -66,8 +66,11 @@ public class MediaCaptureService extends LifecycleService {
     public static final String CHANNEL_ID = "MediaServiceChannel";
     private boolean isAllowedByAndroid = true;
 
-    // 🛑 State variables to prevent the Camera/Audio Race Condition
+    // State variables to prevent Camera/Audio Race Conditions
     private boolean isCapturingOffline = false;
+    private boolean isHardwareCaptureRunning = false;
+    private boolean isRecoveryRunning = false;
+    private String activeRecoveryReason = "SYSTEM_BOOT";
     private Intent pendingUploadIntent = null;
 
     @Override
@@ -109,49 +112,84 @@ public class MediaCaptureService extends LifecycleService {
 
         String command = intent.getStringExtra("MEDIA_COMMAND");
 
-        if ("CAPTURE_OFFLINE".equals(command)) {
-            Log.w(TAG, "Starting Offline Capture Sequence...");
-            isCapturingOffline = true;
-            startOfflineCaptureSequence();
-            return START_NOT_STICKY;
-
-        } else if ("UPLOAD_OFFLINE".equals(command)) {
-            // 🛑 If offline capture is currently running, queue the upload!
-            if (isCapturingOffline) {
-                Log.w(TAG, "⚠️ UPLOAD DELAYED: Offline capture is still running. Queuing upload until it finishes!");
+        if ("UPLOAD_OFFLINE".equals(command)) {
+            if (isCapturingOffline || isHardwareCaptureRunning) {
+                Log.w(TAG, "UPLOAD DELAYED: Capture is still running. Queuing upload until it finishes!");
                 pendingUploadIntent = intent;
             } else {
                 Log.d(TAG, "No capture running. Starting upload immediately.");
                 startOfflineUploadSequence(intent);
             }
             return START_NOT_STICKY;
+        }
+
+        if ("SYNC_RECOVERY".equals(command)) {
+            String incomingReason = intent.getStringExtra("EVENT_REASON");
+            if (incomingReason == null || incomingReason.isEmpty()) {
+                DataPref pref = new DataPref(this);
+                if (pref.hasPendingPowerLog()) {
+                    incomingReason = pref.getPendingPowerLogReason();
+                } else {
+                    incomingReason = "SYSTEM_BOOT";
+                }
+            }
+
+            // If recovery is already capturing, do NOT interrupt the camera — upgrade the reason instead
+            if (isRecoveryRunning || isHardwareCaptureRunning) {
+                if (!"SYSTEM_BOOT".equals(incomingReason)) {
+                    activeRecoveryReason = incomingReason;
+                }
+                Log.w(TAG, "Recovery capture already in progress. Ignoring duplicate trigger (reason=" + activeRecoveryReason + ").");
+                return START_NOT_STICKY;
+            }
+
+            isHardwareCaptureRunning = true;
+            isRecoveryRunning = true;
+            activeRecoveryReason = incomingReason;
+            startRecoverySequence(command);
+            return START_NOT_STICKY;
+        }
+
+        // Guard all other camera/mic sequences from overlapping
+        if (isHardwareCaptureRunning) {
+            Log.w(TAG, "Camera/Mic hardware busy. Ignoring overlapping command: " + command);
+            return START_NOT_STICKY;
+        }
+
+        if ("CAPTURE_OFFLINE".equals(command)) {
+            Log.w(TAG, "Starting Offline Capture Sequence...");
+            isHardwareCaptureRunning = true;
+            isCapturingOffline = true;
+            startOfflineCaptureSequence();
+            return START_NOT_STICKY;
 
         } else if ("CAPTURE_BOTH".equals(command) || "CAPTURE_PHOTO".equals(command)) {
+            isHardwareCaptureRunning = true;
             startDualCaptureSequence(command);
             return START_NOT_STICKY;
 
         } else if ("CAPTURE_AUDIO".equals(command) || "RECORD_AUDIO".equals(command)) {
+            isHardwareCaptureRunning = true;
             startAudioCaptureSequence(command);
             return START_NOT_STICKY;
 
-        } else if ("CAPTURE_VIDEO".equals(command)) { // 👈 ADD THIS BLOCK
+        } else if ("CAPTURE_VIDEO".equals(command)) {
+            isHardwareCaptureRunning = true;
             startVideoRecordingSequence(command);
-            return START_NOT_STICKY;
-
-        } else if ("SYNC_RECOVERY".equals(command)) {
-            // 👇 Grab the dynamic reason from the intent
-            String eventReason = intent.getStringExtra("EVENT_REASON");
-            if (eventReason == null || eventReason.isEmpty()) {
-                eventReason = "SYSTEM_BOOT";
-            }
-
-            // 👇 Pass it to the method
-            startRecoverySequence(command, eventReason);
             return START_NOT_STICKY;
         }
 
         stopSelf();
         return START_NOT_STICKY;
+    }
+
+    private void finishHardwareSession(boolean shouldStopSelf) {
+        isHardwareCaptureRunning = false;
+        isRecoveryRunning = false;
+        isCapturingOffline = false;
+        if (shouldStopSelf) {
+            stopSelf();
+        }
     }
 
     // ========================================================================
@@ -176,10 +214,8 @@ public class MediaCaptureService extends LifecycleService {
                         Log.d(TAG, "OFFLINE: Starting 10s Audio Recording...");
                         recordAudioOnly(audioFile, () -> {
 
-                            Log.d(TAG, "OFFLINE: Fetching Location...");
-                            FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(this);
-
-                            locationClient.getLastLocation().addOnCompleteListener(task -> {
+                            Log.d(TAG, "OFFLINE: Fetching Indoor/GPS Location...");
+                            IndoorLocationHelper.fetchIndoorLocation(this, locResult -> {
                                 SharedPreferences prefs = getSharedPreferences("GotiloAppPrefs", Context.MODE_PRIVATE);
                                 SharedPreferences.Editor editor = prefs.edit();
 
@@ -189,23 +225,23 @@ public class MediaCaptureService extends LifecycleService {
                                 editor.putString("OFFLINE_REAR_VID", rearVideo.getAbsolutePath());
                                 editor.putString("OFFLINE_AUDIO", audioFile.getAbsolutePath());
 
-                                if (task.isSuccessful() && task.getResult() != null) {
-                                    Location loc = task.getResult();
-                                    editor.putFloat("OFFLINE_LAT", (float) loc.getLatitude());
-                                    editor.putFloat("OFFLINE_LNG", (float) loc.getLongitude());
-                                    editor.putString("OFFLINE_ADDR", getAddressFromCoords(loc.getLatitude(), loc.getLongitude()));
+                                if (locResult.latitude != null && locResult.longitude != null) {
+                                    editor.putFloat("OFFLINE_LAT", locResult.latitude.floatValue());
+                                    editor.putFloat("OFFLINE_LNG", locResult.longitude.floatValue());
                                 }
+                                editor.putString("OFFLINE_ADDR", locResult.enrichedAddress);
 
                                 editor.apply();
                                 Log.d(TAG, "OFFLINE: All data saved locally to SharedPreferences!");
 
-                                isCapturingOffline = false;
                                 if (pendingUploadIntent != null) {
-                                    Log.w(TAG, "🚀 Executing queued offline upload now that capture is complete!");
-                                    startOfflineUploadSequence(pendingUploadIntent);
+                                    Intent queued = pendingUploadIntent;
                                     pendingUploadIntent = null;
+                                    finishHardwareSession(false);
+                                    Log.w(TAG, "Executing queued offline upload now that capture is complete!");
+                                    startOfflineUploadSequence(queued);
                                 } else {
-                                    stopSelf();
+                                    finishHardwareSession(true);
                                 }
                             });
                         });
@@ -265,7 +301,6 @@ public class MediaCaptureService extends LifecycleService {
                             String finalRearVid = (rearVidUrl != null) ? rearVidUrl : "upload_failed";
                             String finalAudio = (audioUrl != null) ? audioUrl : "upload_failed";
 
-                            // 1. Send Media and Location to Server
                             apiCaller.saveEventData(finalDeviceId, "SIM_SWAP_DETECTED", finalFront, finalRear, finalAudio, finalFrontVid, finalRearVid, (double) lat, (double) lng, address, new Callback<EventModel>() {
                                 @Override
                                 public void onResponse(@NonNull Call<EventModel> call, @NonNull Response<EventModel> response) {
@@ -278,20 +313,16 @@ public class MediaCaptureService extends LifecycleService {
                                 }
                             });
 
-                            // 2. Save the New SIM Info to Server
                             if (newCarrier != null && newSerial != null) {
                                 apiCaller.saveSimInfo(finalDeviceId, newCarrier, newSerial, newPhone, new Callback<SimModel>() {
                                     @Override
-                                    public void onResponse(Call<SimModel> call, Response<SimModel> response) {
-                                    }
+                                    public void onResponse(Call<SimModel> call, Response<SimModel> response) {}
 
                                     @Override
-                                    public void onFailure(Call<SimModel> call, Throwable t) {
-                                    }
+                                    public void onFailure(Call<SimModel> call, Throwable t) {}
                                 });
                             }
 
-                            // 3. Selective Cleanup: DO NOT call prefs.edit().clear()
                             if (allUploadsFailed) {
                                 Log.d(TAG, "UPLOAD: Files kept locally for next retry.");
                                 stopSelf();
@@ -302,7 +333,6 @@ public class MediaCaptureService extends LifecycleService {
                                 if (rearVideo.exists()) rearVideo.delete();
                                 if (audioFile.exists()) audioFile.delete();
 
-                                // ✅ Remove only the offline capture keys
                                 prefs.edit()
                                         .remove("OFFLINE_FRONT")
                                         .remove("OFFLINE_REAR")
@@ -333,17 +363,16 @@ public class MediaCaptureService extends LifecycleService {
 
         Log.d(TAG, "Capturing Front Camera...");
         captureSingleLens(CameraSelector.LENS_FACING_FRONT, frontFile, () -> {
-            Log.d(TAG, "Front Camera success. Capturing Rear Camera...");
+            Log.d(TAG, "Front Camera step finished. Capturing Rear Camera...");
             captureSingleLens(CameraSelector.LENS_FACING_BACK, rearFile, () -> {
-                Log.d(TAG, "Both cameras captured successfully. Starting Uploads...");
+                Log.d(TAG, "Both cameras captured. Starting Uploads...");
 
                 uploadFileHelper(finalDeviceId, frontFile, frontUrl -> {
                     uploadFileHelper(finalDeviceId, rearFile, rearUrl -> {
-                        // 👇 FIXED: Now properly routes to saveMedia API
                         fireSaveMediaApi(finalDeviceId, "image", frontUrl, rearUrl, null, null, null, commandName, () -> {
                             if (frontFile.exists()) frontFile.delete();
                             if (rearFile.exists()) rearFile.delete();
-                            stopSelf();
+                            finishHardwareSession(true);
                         });
                     });
                 });
@@ -362,10 +391,9 @@ public class MediaCaptureService extends LifecycleService {
         recordAudioOnly(audioFile, () -> {
             Log.d(TAG, "Audio recording finished. Uploading...");
             uploadFileHelper(finalDeviceId, audioFile, audioUrl -> {
-                // 👇 FIXED: Now properly routes to saveMedia API
                 fireSaveMediaApi(finalDeviceId, "audio", null, null, audioUrl, null, null, commandName, () -> {
                     if (audioFile.exists()) audioFile.delete();
-                    stopSelf();
+                    finishHardwareSession(true);
                 });
             });
         });
@@ -383,15 +411,14 @@ public class MediaCaptureService extends LifecycleService {
         recordVideoSingleLens(CameraSelector.LENS_FACING_FRONT, frontVideo, () -> {
             Log.d(TAG, "Capturing Rear Video...");
             recordVideoSingleLens(CameraSelector.LENS_FACING_BACK, rearVideo, () -> {
-                Log.d(TAG, "Both videos captured successfully. Starting Uploads...");
+                Log.d(TAG, "Both videos captured. Starting Uploads...");
 
                 uploadFileHelper(finalDeviceId, frontVideo, frontVidUrl -> {
                     uploadFileHelper(finalDeviceId, rearVideo, rearVidUrl -> {
-                        // 👇 FIXED: Now properly routes to saveMedia API
                         fireSaveMediaApi(finalDeviceId, "video", null, null, null, frontVidUrl, rearVidUrl, commandName, () -> {
                             if (frontVideo.exists()) frontVideo.delete();
                             if (rearVideo.exists()) rearVideo.delete();
-                            stopSelf();
+                            finishHardwareSession(true);
                         });
                     });
                 });
@@ -403,8 +430,7 @@ public class MediaCaptureService extends LifecycleService {
     // 5. MASTER RECOVERY CAPTURE
     // ========================================================================
     @SuppressLint("MissingPermission")
-    // 👇 Add 'String eventReason' here
-    private void startRecoverySequence(String commandName, String eventReason) {
+    private void startRecoverySequence(String commandName) {
         File frontFile = new File(getExternalFilesDir(null), "front_" + System.currentTimeMillis() + ".jpg");
         File rearFile = new File(getExternalFilesDir(null), "rear_" + System.currentTimeMillis() + ".jpg");
         File frontVideo = new File(getExternalFilesDir(null), "front_vid_" + System.currentTimeMillis() + ".mp4");
@@ -430,44 +456,42 @@ public class MediaCaptureService extends LifecycleService {
                                         uploadFileHelper(finalDeviceId, rearVideo, rearVidUrl -> {
                                             uploadFileHelper(finalDeviceId, audioFile, audioUrl -> {
 
-                                                Log.d(TAG, "RECOVERY: Storage uploads complete. Fetching Location...");
-                                                FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(this);
+                                                Log.d(TAG, "RECOVERY: Storage uploads complete. Fetching Indoor/GPS Location...");
+                                                IndoorLocationHelper.fetchIndoorLocation(this, locResult -> {
+                                                    Double lat = locResult.latitude;
+                                                    Double lng = locResult.longitude;
+                                                    String address = locResult.enrichedAddress;
 
-                                                locationClient.getLastLocation().addOnCompleteListener(task -> {
-                                                    Double lat = null;
-                                                    Double lng = null;
-                                                    String address = "Address unavailable";
-
-                                                    if (task.isSuccessful() && task.getResult() != null) {
-                                                        Location loc = task.getResult();
-                                                        lat = loc.getLatitude();
-                                                        lng = loc.getLongitude();
-                                                        address = getAddressFromCoords(lat, lng);
+                                                    DataPref pref = new DataPref(MediaCaptureService.this);
+                                                    String reasonToSend = activeRecoveryReason;
+                                                    if ("SYSTEM_BOOT".equals(reasonToSend) && pref.hasPendingPowerLog()) {
+                                                        reasonToSend = pref.getPendingPowerLogReason();
                                                     }
+                                                    final String finalEventReason = reasonToSend;
 
-                                                    Log.d(TAG, "RECOVERY: Firing Event API...");
+                                                    Log.d(TAG, "RECOVERY: Firing Event API (" + finalEventReason + ")...");
                                                     ApiCaller apiCaller = new ApiCaller();
-                                                    apiCaller.saveEventData(finalDeviceId, eventReason, frontUrl, rearUrl, audioUrl, frontVidUrl, rearVidUrl, lat, lng, address, new Callback<EventModel>() {
+                                                    apiCaller.saveEventData(finalDeviceId, finalEventReason, frontUrl, rearUrl, audioUrl, frontVidUrl, rearVidUrl, lat, lng, address, new Callback<EventModel>() {
                                                         @Override
                                                         public void onResponse(@NonNull Call<EventModel> call, @NonNull Response<EventModel> response) {
-                                                            Log.d(TAG, eventReason + " Event Data saved successfully!");
-                                                            if (frontFile.exists())
-                                                                frontFile.delete();
-                                                            if (rearFile.exists())
-                                                                rearFile.delete();
-                                                            if (frontVideo.exists())
-                                                                frontVideo.delete();
-                                                            if (rearVideo.exists())
-                                                                rearVideo.delete();
-                                                            if (audioFile.exists())
-                                                                audioFile.delete();
-                                                            stopSelf();
+                                                            if (response.isSuccessful()) {
+                                                                Log.d(TAG, finalEventReason + " Event Data saved successfully!");
+                                                                pref.clearPendingPowerLog();
+                                                            } else {
+                                                                Log.e(TAG, "saveEventData HTTP error: " + response.code());
+                                                            }
+                                                            if (frontFile.exists()) frontFile.delete();
+                                                            if (rearFile.exists()) rearFile.delete();
+                                                            if (frontVideo.exists()) frontVideo.delete();
+                                                            if (rearVideo.exists()) rearVideo.delete();
+                                                            if (audioFile.exists()) audioFile.delete();
+                                                            finishHardwareSession(true);
                                                         }
 
                                                         @Override
                                                         public void onFailure(@NonNull Call<EventModel> call, @NonNull Throwable t) {
-                                                            Log.e(TAG, "Failed to save Boot Event Data", t);
-                                                            stopSelf();
+                                                            Log.e(TAG, "Failed to save Event Data", t);
+                                                            finishHardwareSession(true);
                                                         }
                                                     });
                                                 });
@@ -496,58 +520,81 @@ public class MediaCaptureService extends LifecycleService {
     }
 
     private void captureSingleLens(int lensFacing, File photoFile, Runnable onSuccess) {
+        captureSingleLensWithRetry(lensFacing, photoFile, 0, onSuccess);
+    }
+
+    private void captureSingleLensWithRetry(int lensFacing, File photoFile, int attempt, Runnable onSuccess) {
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(this);
         cameraProviderFuture.addListener(() -> {
             try {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
                 cameraProvider.unbindAll();
 
-                ResolutionSelector resolutionSelector = new ResolutionSelector.Builder()
-                        .setResolutionStrategy(new ResolutionStrategy(
-                                new Size(720, 1280),
-                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-                        .build();
-
-                ImageCapture imageCapture = new ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                        .setResolutionSelector(resolutionSelector)
-                        .setJpegQuality(70)
-                        .build();
-
-                androidx.camera.core.Preview preview = new androidx.camera.core.Preview.Builder().build();
-                preview.setSurfaceProvider(request -> {
-                    android.graphics.SurfaceTexture surfaceTexture = new android.graphics.SurfaceTexture(0);
-                    surfaceTexture.setDefaultBufferSize(request.getResolution().getWidth(), request.getResolution().getHeight());
-                    android.view.Surface surface = new android.view.Surface(surfaceTexture);
-                    request.provideSurface(surface, ContextCompat.getMainExecutor(this), result -> {
-                        surface.release();
-                        surfaceTexture.release();
-                    });
-                });
-
-                CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
-                cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture);
-
-                // Reduced warmup delay for faster snap
+                // Allow 350ms for Samsung/OEM Camera2 HAL to finish closing any previous lens session
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(photoFile).build();
+                    try {
+                        ResolutionSelector resolutionSelector = new ResolutionSelector.Builder()
+                                .setResolutionStrategy(new ResolutionStrategy(
+                                        new Size(720, 1280),
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                                .build();
 
-                    imageCapture.takePicture(options, ContextCompat.getMainExecutor(this), new ImageCapture.OnImageSavedCallback() {
-                        @Override
-                        public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
-                            Log.d(TAG, "Fast photo saved! Size: " + (photoFile.length() / 1024) + " KB");
-                            cameraProvider.unbindAll();
+                        ImageCapture imageCapture = new ImageCapture.Builder()
+                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                .setResolutionSelector(resolutionSelector)
+                                .setJpegQuality(70)
+                                .build();
+
+                        androidx.camera.core.Preview preview = new androidx.camera.core.Preview.Builder().build();
+                        preview.setSurfaceProvider(request -> {
+                            android.graphics.SurfaceTexture surfaceTexture = new android.graphics.SurfaceTexture(0);
+                            surfaceTexture.setDefaultBufferSize(request.getResolution().getWidth(), request.getResolution().getHeight());
+                            android.view.Surface surface = new android.view.Surface(surfaceTexture);
+                            request.provideSurface(surface, ContextCompat.getMainExecutor(this), result -> {
+                                surface.release();
+                                surfaceTexture.release();
+                            });
+                        });
+
+                        CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
+                        cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture);
+
+                        // 650ms sensor/AE warmup delay so cold-boot front camera never snaps before opening
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            ImageCapture.OutputFileOptions options = new ImageCapture.OutputFileOptions.Builder(photoFile).build();
+
+                            imageCapture.takePicture(options, ContextCompat.getMainExecutor(this), new ImageCapture.OnImageSavedCallback() {
+                                @Override
+                                public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
+                                    Log.d(TAG, "Fast photo saved (lens=" + lensFacing + ")! Size: " + (photoFile.length() / 1024) + " KB");
+                                    cameraProvider.unbindAll();
+                                    onSuccess.run();
+                                }
+
+                                @Override
+                                public void onError(@NonNull ImageCaptureException exception) {
+                                    Log.e(TAG, "Camera Capture failed for lens: " + lensFacing + " (attempt " + (attempt + 1) + ")", exception);
+                                    cameraProvider.unbindAll();
+                                    if (attempt < 1) {
+                                        new Handler(Looper.getMainLooper()).postDelayed(() ->
+                                                captureSingleLensWithRetry(lensFacing, photoFile, attempt + 1, onSuccess), 650);
+                                    } else {
+                                        onSuccess.run();
+                                    }
+                                }
+                            });
+                        }, 650);
+
+                    } catch (Exception innerEx) {
+                        Log.e(TAG, "Camera Bind Failed for lens: " + lensFacing, innerEx);
+                        if (attempt < 1) {
+                            new Handler(Looper.getMainLooper()).postDelayed(() ->
+                                    captureSingleLensWithRetry(lensFacing, photoFile, attempt + 1, onSuccess), 650);
+                        } else {
                             onSuccess.run();
                         }
-
-                        @Override
-                        public void onError(@NonNull ImageCaptureException exception) {
-                            Log.e(TAG, "Camera Capture failed for lens: " + lensFacing, exception);
-                            cameraProvider.unbindAll();
-                            onSuccess.run();
-                        }
-                    });
-                }, 450);
+                    }
+                }, 350);
 
             } catch (Exception e) {
                 Log.e(TAG, "Camera Setup Failed", e);
@@ -555,6 +602,7 @@ public class MediaCaptureService extends LifecycleService {
             }
         }, ContextCompat.getMainExecutor(this));
     }
+
     private void recordVideoSingleLens(int lensFacing, File videoFile, Runnable onSuccess) {
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(this);
         cameraProviderFuture.addListener(() -> {
@@ -562,48 +610,60 @@ public class MediaCaptureService extends LifecycleService {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
                 cameraProvider.unbindAll();
 
-                QualitySelector qualitySelector = QualitySelector.from(
-                        Quality.SD,
-                        FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
-                );
+                // Allow 350ms settle delay after previous camera unbind
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    try {
+                        QualitySelector qualitySelector = QualitySelector.from(
+                                Quality.SD,
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+                        );
 
-                // Cap bitrate at 800 Kbps -> ~500 KB for a 5-second clip
-                Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(qualitySelector)
-                        .setTargetVideoEncodingBitRate(800_000)
-                        .build();
+                        // Cap bitrate at 800 Kbps -> ~500 KB for a 5-second clip
+                        Recorder recorder = new Recorder.Builder()
+                                .setQualitySelector(qualitySelector)
+                                .setTargetVideoEncodingBitRate(800_000)
+                                .build();
 
-                VideoCapture<Recorder> videoCapture = VideoCapture.withOutput(recorder);
-                CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
+                        VideoCapture<Recorder> videoCapture = VideoCapture.withOutput(recorder);
+                        CameraSelector cameraSelector = new CameraSelector.Builder().requireLensFacing(lensFacing).build();
 
-                cameraProvider.bindToLifecycle(this, cameraSelector, videoCapture);
+                        cameraProvider.bindToLifecycle(this, cameraSelector, videoCapture);
 
-                FileOutputOptions fileOutputOptions = new FileOutputOptions.Builder(videoFile).build();
-                final Recording[] activeRecording = new Recording[1];
+                        FileOutputOptions fileOutputOptions = new FileOutputOptions.Builder(videoFile).build();
+                        final Recording[] activeRecording = new Recording[1];
 
-                @SuppressLint("MissingPermission")
-                androidx.camera.video.PendingRecording pendingRecording = videoCapture.getOutput()
-                        .prepareRecording(this, fileOutputOptions)
-                        .withAudioEnabled();
+                        @SuppressLint("MissingPermission")
+                        androidx.camera.video.PendingRecording pendingRecording = videoCapture.getOutput()
+                                .prepareRecording(this, fileOutputOptions)
+                                .withAudioEnabled();
 
-                activeRecording[0] = pendingRecording.start(ContextCompat.getMainExecutor(this), event -> {
-                    if (event instanceof VideoRecordEvent.Start) {
-                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                            if (activeRecording[0] != null) {
-                                activeRecording[0].stop();
+                        activeRecording[0] = pendingRecording.start(ContextCompat.getMainExecutor(this), event -> {
+                            if (event instanceof VideoRecordEvent.Start) {
+                                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                                    if (activeRecording[0] != null) {
+                                        activeRecording[0].stop();
+                                    }
+                                }, 5000);
+                            } else if (event instanceof VideoRecordEvent.Finalize) {
+                                VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) event;
+                                if (finalizeEvent.hasError()) {
+                                    Log.e(TAG, "Video recording error: " + finalizeEvent.getCause());
+                                } else {
+                                    Log.d(TAG, "Fast SD Video saved! Size: " + (videoFile.length() / 1024) + " KB");
+                                }
+                                if (activeRecording[0] != null) {
+                                    activeRecording[0].close();
+                                    activeRecording[0] = null;
+                                }
+                                cameraProvider.unbindAll();
+                                onSuccess.run();
                             }
-                        }, 5000);
-                    } else if (event instanceof VideoRecordEvent.Finalize) {
-                        VideoRecordEvent.Finalize finalizeEvent = (VideoRecordEvent.Finalize) event;
-                        if (finalizeEvent.hasError()) {
-                            Log.e(TAG, "Video recording error: " + finalizeEvent.getCause());
-                        } else {
-                            Log.d(TAG, "Fast SD Video saved! Size: " + (videoFile.length() / 1024) + " KB");
-                        }
-                        cameraProvider.unbindAll();
+                        });
+                    } catch (Exception innerEx) {
+                        Log.e(TAG, "Video Camera Bind Failed", innerEx);
                         onSuccess.run();
                     }
-                });
+                }, 350);
 
             } catch (Exception e) {
                 Log.e(TAG, "Video Camera Setup Failed", e);
@@ -617,7 +677,7 @@ public class MediaCaptureService extends LifecycleService {
     }
 
     private void uploadFileHelper(String deviceId, File file, UploadCallback callback) {
-        if (file == null || !file.exists()) {
+        if (file == null || !file.exists() || file.length() == 0) {
             callback.onUploadComplete(null);
             return;
         }
@@ -625,13 +685,11 @@ public class MediaCaptureService extends LifecycleService {
         StorageReference storageRef = FirebaseStorage.getInstance().getReference().child("media/" + deviceId + "/" + file.getName());
         com.google.firebase.storage.UploadTask uploadTask = storageRef.putFile(Uri.fromFile(file));
 
-        // 🚀 THE FIX: Print the live upload progress to Logcat!
         uploadTask.addOnProgressListener(taskSnapshot -> {
             double progress = (100.0 * taskSnapshot.getBytesTransferred()) / Math.max(1, taskSnapshot.getTotalByteCount());
-            Log.d(TAG, "🚀 UPLOADING [" + file.getName() + "]: " + String.format("%.1f", progress) + "%");
+            Log.d(TAG, "UPLOADING [" + file.getName() + "]: " + String.format(Locale.US, "%.1f", progress) + "%");
         });
 
-        // 🛑 Force a timeout so Firebase cannot freeze the API chain
         final boolean[] isResolved = {false};
         Handler timeoutHandler = new Handler(Looper.getMainLooper());
 
@@ -639,12 +697,11 @@ public class MediaCaptureService extends LifecycleService {
             if (!isResolved[0]) {
                 isResolved[0] = true;
                 Log.e(TAG, "UPLOAD TIMEOUT: Firebase hung waiting for network on " + file.getName());
-                uploadTask.cancel(); // Abort the Firebase task
-                callback.onUploadComplete(null); // Move to the next step anyway
+                uploadTask.cancel();
+                callback.onUploadComplete(null);
             }
         };
 
-        // 90 seconds for large media, 45 seconds for photos
         long timeoutDuration = file.getName().endsWith(".mp4") || file.getName().endsWith(".m4a") ? 90000 : 45000;
         timeoutHandler.postDelayed(timeoutRunnable, timeoutDuration);
 
@@ -704,7 +761,7 @@ public class MediaCaptureService extends LifecycleService {
                 } catch (Exception e) {
                     onSuccess.run();
                 }
-            }, 10000); // 10 seconds
+            }, 10000);
         } catch (Exception e) {
             onSuccess.run();
         }
@@ -724,7 +781,12 @@ public class MediaCaptureService extends LifecycleService {
     }
 
     private Notification buildNotification() {
-        return new NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle("Gotilo Security").setContentText("Capturing security data...").setSmallIcon(android.R.drawable.ic_dialog_info).setPriority(NotificationCompat.PRIORITY_MIN).build();
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("Gotilo Security")
+                .setContentText("Capturing security data...")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .build();
     }
 
     private void createNotificationChannel() {
@@ -735,37 +797,11 @@ public class MediaCaptureService extends LifecycleService {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private void fireSaveEventApi(String deviceId, String reason, String frontUrl, String backUrl, String audioUrl, String videoFrontUrl, String videoBackUrl, Runnable onComplete) {
-        FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(this);
-
-        locationClient.getLastLocation().addOnCompleteListener(task -> {
-            Double lat = null;
-            Double lng = null;
-            String address = "Address unavailable";
-
-            if (task.isSuccessful() && task.getResult() != null) {
-                Location loc = task.getResult();
-                lat = loc.getLatitude();
-                lng = loc.getLongitude();
-                address = getAddressFromCoords(lat, lng);
-            }
-
-            Log.d(TAG, "Firing Event API for: " + reason);
-            ApiCaller apiCaller = new ApiCaller();
-            apiCaller.saveEventData(deviceId, reason, frontUrl, backUrl, audioUrl, videoFrontUrl, videoBackUrl, lat, lng, address, new Callback<EventModel>() {
-                @Override
-                public void onResponse(@NonNull Call<EventModel> call, @NonNull Response<EventModel> response) {
-                    Log.d(TAG, "App media successfully saved to Event API!");
-                    onComplete.run();
-                }
-
-                @Override
-                public void onFailure(@NonNull Call<EventModel> call, @NonNull Throwable t) {
-                    Log.e(TAG, "Failed to save app media to Event API.", t);
-                    onComplete.run();
-                }
-            });
-        });
+    @Override
+    public void onDestroy() {
+        isHardwareCaptureRunning = false;
+        isRecoveryRunning = false;
+        isCapturingOffline = false;
+        super.onDestroy();
     }
 }

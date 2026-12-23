@@ -1,31 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Navy panel like the phone mockup on the website, with a blue glow -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Base angled gradient -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
-            <gradient
-                android:type="linear"
-                android:angle="115"
-                android:startColor="#8B5CF6"
-                android:centerColor="#7C6CE8"
-                android:endColor="#38BDF8" />
+            <gradient android:angle="270" android:startColor="#14275A" android:endColor="#0A1430" />
         </shape>
     </item>
-
-    <!-- Subtle top sheen -->
-    <item android:gravity="top" android:height="80dp">
+    <item android:gravity="top" android:height="190dp">
         <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="28dp"
-                android:topRightRadius="28dp" />
-            <gradient
-                android:type="linear"
-                android:angle="90"
-                android:startColor="#26FFFFFF"
-                android:endColor="#00FFFFFF" />
+            <corners android:topLeftRadius="28dp" android:topRightRadius="28dp" />
+            <gradient android:type="radial" android:gradientRadius="180dp" android:centerY="0.55"
+                android:startColor="#552563EB" android:endColor="#002563EB" />
         </shape>
     </item>
-
+    <item android:gravity="bottom" android:height="2dp" android:left="40dp" android:right="40dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="0" android:startColor="#0038BDF8" android:centerColor="#9938BDF8" android:endColor="#0038BDF8" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <stroke android:width="1dp" android:color="#1FFFFFFF" />
+        </shape>
+    </item>
 </layer-list>
