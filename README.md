@@ -12,7 +12,7 @@
 
 *Built to stop thieves before they disable your phone — closing the gaps that standard device trackers leave open.*
 
-[Features](#-key-features) • [Tech Stack](#-tech-stack) • [Screenshots](#-screenshots) • [Setup](#-getting-started) • [Permissions](#-permissions--security)
+[Features](#-key-features) • [Tech Stack](#-tech-stack) • [Setup](#-getting-started) • [Permissions](#-permissions--security)
 
 </div>
 
@@ -58,19 +58,6 @@ Combining **Device Admin APIs**, **Accessibility Services**, **Foreground Servic
 | **Local Storage** | Room SQLite, Device-Protected SharedPreferences (Direct Boot) |
 | **Tooling** | Android Studio, Gradle, Git & GitHub |
 
----
-
-## 📱 Screenshots
-
-> Replace the placeholder paths below with your app screenshots inside a `docs/screenshots/` folder.
-
-<div align="center">
-
-| Dashboard | Anti-Tamper Shield | Live Tracking | Remote Controls |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/dashboard.png" width="180" alt="Dashboard" /> | <img src="docs/screenshots/shield.png" width="180" alt="Anti-Tamper Shield" /> | <img src="docs/screenshots/tracking.png" width="180" alt="Live Tracking" /> | <img src="docs/screenshots/remote.png" width="180" alt="Remote Controls" /> |
-
-</div>
 
 ---
 
