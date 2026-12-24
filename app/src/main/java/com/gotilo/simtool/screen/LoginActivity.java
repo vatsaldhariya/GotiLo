@@ -1,13 +1,16 @@
 package com.gotilo.simtool.screen;
 
 import android.Manifest;
+import android.app.Dialog;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -16,6 +19,8 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.util.Patterns;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
@@ -32,6 +37,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.gotilo.simtool.R;
@@ -40,6 +46,7 @@ import com.gotilo.simtool.model.ForgotPasswordModel;
 import com.gotilo.simtool.model.LoginModel;
 import com.gotilo.simtool.service.MyAdminReceiver;
 import com.gotilo.simtool.utils.DataPref;
+import com.gotilo.simtool.utils.GotiloAnim;
 
 import org.json.JSONObject;
 
@@ -175,9 +182,6 @@ public class LoginActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Scrolls ONLY enough inside formScrollView so the focused field sits cleanly above the keyboard.
-     */
     private void ensureFieldVisible(ScrollView scrollView, View field) {
         if (scrollView == null || field == null) return;
 
@@ -252,8 +256,8 @@ public class LoginActivity extends AppCompatActivity {
     private void showForgotPasswordDialog() {
         String enteredEmail = etEmail.getText().toString().trim();
 
-        android.app.Dialog dialog = new android.app.Dialog(this);
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(R.layout.dialog_forgot_password);
         dialog.setCancelable(true);
 
@@ -283,10 +287,10 @@ public class LoginActivity extends AppCompatActivity {
         dialog.show();
 
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             dialog.getWindow().setLayout(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
             );
         }
     }
@@ -428,8 +432,17 @@ public class LoginActivity extends AppCompatActivity {
                     navigateAfterAuth(prefs);
 
                 } else {
-                    String backendError = parseBackendError(response);
-                    if (backendError.toLowerCase().contains("expired")) {
+                    JSONObject errorJson = parseBackendErrorJson(response);
+                    String errorCode = errorJson != null ? errorJson.optString("errorCode", "") : "";
+                    String allowedBrand = errorJson != null ? errorJson.optString("allowedBrand", "") : "";
+                    String allowedModel = errorJson != null ? errorJson.optString("allowedModel", "") : "";
+                    String backendError = extractMessageFromErrorJson(errorJson);
+
+                    if ("INVALID_DEVICE".equalsIgnoreCase(errorCode)
+                            || backendError.toLowerCase().contains("invalid device")) {
+                        // Stop user here — do NOT navigate to next screen
+                        showInvalidDeviceModal(backendError, allowedBrand, allowedModel);
+                    } else if (backendError.toLowerCase().contains("expired")) {
                         showPlanExpiredModal();
                     } else if (backendError.toLowerCase().contains("email") || backendError.toLowerCase().contains("user")) {
                         tilEmail.setError(backendError);
@@ -447,6 +460,56 @@ public class LoginActivity extends AppCompatActivity {
                 Toast.makeText(LoginActivity.this, "Network Error. Please check your connection.", Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    private void showInvalidDeviceModal(String message, String allowedBrand, String allowedModel) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_invalid_device);
+        dialog.setCancelable(false);
+
+        View dialogCard = dialog.findViewById(R.id.invalidDeviceDialogCard);
+        TextView tvMessage = dialog.findViewById(R.id.tvInvalidDeviceMessage);
+        TextView tvDetected = dialog.findViewById(R.id.tvDetectedDevice);
+        TextView tvRequired = dialog.findViewById(R.id.tvRequiredDevice);
+        MaterialButton btnClose = dialog.findViewById(R.id.btnCloseInvalidDevice);
+
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
+        String model = Build.MODEL != null ? Build.MODEL : "";
+        String detectedPhone = (manufacturer + " " + model).trim();
+
+        tvMessage.setText(TextUtils.isEmpty(message)
+                ? "This license key is not valid for this device."
+                : message);
+        tvDetected.setText("Detected Device: " + (detectedPhone.isEmpty() ? "Unknown" : detectedPhone));
+
+        String requiredText;
+        if (!TextUtils.isEmpty(allowedModel)) {
+            requiredText = !TextUtils.isEmpty(allowedBrand)
+                    ? allowedBrand + " (" + allowedModel + ")"
+                    : allowedModel;
+        } else if (!TextUtils.isEmpty(allowedBrand)) {
+            requiredText = allowedBrand + " devices only";
+        } else {
+            requiredText = "Authorized device only";
+        }
+        tvRequired.setText("Required Device: " + requiredText);
+
+        btnClose.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+        }
+
+        if (dialogCard != null) {
+            GotiloAnim.popIn(dialogCard);
+        }
     }
 
     private void navigateAfterAuth(DataPref prefs) {
@@ -506,14 +569,14 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void showPlanExpiredModal() {
-        android.app.Dialog dialog = new android.app.Dialog(this);
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(R.layout.dialog_plan_expired);
         dialog.setCancelable(true);
 
         TextView tvSupportPhone = dialog.findViewById(R.id.tvSupportPhone);
-        com.google.android.material.button.MaterialButton btnCallNow = dialog.findViewById(R.id.btnCallNow);
-        com.google.android.material.button.MaterialButton btnCloseExpired = dialog.findViewById(R.id.btnCloseExpired);
+        MaterialButton btnCallNow = dialog.findViewById(R.id.btnCallNow);
+        MaterialButton btnCloseExpired = dialog.findViewById(R.id.btnCloseExpired);
 
         btnCloseExpired.setText("Close");
 
@@ -530,30 +593,42 @@ public class LoginActivity extends AppCompatActivity {
         dialog.show();
 
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             dialog.getWindow().setLayout(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
             );
         }
     }
 
-    private String parseBackendError(Response<?> response) {
+    private JSONObject parseBackendErrorJson(Response<?> response) {
         try {
             if (response.errorBody() != null) {
                 String errorBodyStr = response.errorBody().string();
-                JSONObject jsonObject = new JSONObject(errorBodyStr);
-
-                if (jsonObject.has("message")) {
-                    return jsonObject.getString("message");
-                } else if (jsonObject.has("error")) {
-                    return jsonObject.getString("error");
+                if (!TextUtils.isEmpty(errorBodyStr)) {
+                    return new JSONObject(errorBodyStr);
                 }
             }
         } catch (Exception e) {
-            Log.e("API_ERROR_PARSE", "Failed to parse error body", e);
+            Log.e("API_ERROR_PARSE", "Failed to parse error JSON", e);
+        }
+        return null;
+    }
+
+    private String extractMessageFromErrorJson(JSONObject jsonObject) {
+        if (jsonObject != null) {
+            if (jsonObject.has("message")) {
+                return jsonObject.optString("message", "Login failed: Invalid credentials or server error");
+            }
+            if (jsonObject.has("error")) {
+                return jsonObject.optString("error", "Login failed: Invalid credentials or server error");
+            }
         }
         return "Login failed: Invalid credentials or server error";
+    }
+
+    private String parseBackendError(Response<?> response) {
+        return extractMessageFromErrorJson(parseBackendErrorJson(response));
     }
 
     // ==========================================

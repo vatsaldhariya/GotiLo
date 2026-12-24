@@ -1,5 +1,7 @@
 package com.gotilo.simtool.model;
 
+import android.os.Build;
+
 import com.google.gson.annotations.SerializedName;
 
 public class LoginModel {
@@ -14,6 +16,15 @@ public class LoginModel {
 
     @SerializedName("deviceId")
     private String deviceId;
+
+    @SerializedName("deviceBrand")
+    private String deviceBrand;
+
+    @SerializedName("deviceManufacturer")
+    private String deviceManufacturer;
+
+    @SerializedName("deviceModel")
+    private String deviceModel;
 
     @SerializedName("message")
     private String message;
@@ -31,6 +42,9 @@ public class LoginModel {
         this.password = password;
         this.fcmToken = fcmToken;
         this.deviceId = deviceId;
+        this.deviceBrand = Build.BRAND != null ? Build.BRAND : "";
+        this.deviceManufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "";
+        this.deviceModel = Build.MODEL != null ? Build.MODEL : "";
     }
 
     public String getMessage() { return message; }
@@ -59,12 +73,14 @@ public class LoginModel {
         @SerializedName("expiresAt")
         private Long expiresAt;
 
+        @SerializedName("allowedBrand")
+        private String allowedBrand;
+
+        @SerializedName("allowedModel")
+        private String allowedModel;
+
         public String getDeviceId() {
             return deviceId;
-        }
-
-        public String getEmail() {
-            return email;
         }
 
         public String getName() {
@@ -81,10 +97,6 @@ public class LoginModel {
 
         public String getMpinHash() {
             return mpinHash;
-        }
-
-        public boolean isHasMpin() {
-            return hasMpin;
         }
     }
 }
