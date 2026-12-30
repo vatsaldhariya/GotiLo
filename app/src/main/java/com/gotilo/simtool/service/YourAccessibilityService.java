@@ -43,6 +43,8 @@ import retrofit2.Response;
 public class YourAccessibilityService extends AccessibilityService {
 
     private static final String TAG = "GotiloAppBlocker";
+    private static final long WAKE_GRACE_MS = 1500L;
+
     private static YourAccessibilityService instance;
     private DataPref pref;
     private BroadcastReceiver powerConnectedReceiver;
@@ -52,6 +54,8 @@ public class YourAccessibilityService extends AccessibilityService {
     private long lastSettingsScanTime = 0L;
     private long lastUsbScanTime = 0L;
     private long lastGuardLaunchTime = 0L;
+    private long lastLockShadeScanTime = 0L;
+    private long lastScreenOnTime = 0L;
     private int lastTrackedBatteryLevel = -1;
 
     public static YourAccessibilityService getInstance() {
@@ -71,6 +75,10 @@ public class YourAccessibilityService extends AccessibilityService {
                 instance.removeGuardCurtain();
             });
         }
+    }
+
+    private boolean isInWakeGraceWindow() {
+        return (System.currentTimeMillis() - lastScreenOnTime) < WAKE_GRACE_MS;
     }
 
     // Failsafe for Vivo/Oppo when OEM blocks background startActivity(MpinActivity)
@@ -109,7 +117,6 @@ public class YourAccessibilityService extends AccessibilityService {
                 AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
         this.setServiceInfo(info);
 
-        // Evaluate previous power session on reboot and arm the current boot session
         String bootPowerReason = BatteryPullDetector.checkBootAndArm(this, "AccessibilityService");
         if (bootPowerReason != null) {
             BatteryPullDetector.launchRecoveryAction(
@@ -137,7 +144,10 @@ public class YourAccessibilityService extends AccessibilityService {
 
                 String action = intent.getAction();
 
-
+                if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                    lastScreenOnTime = System.currentTimeMillis();
+                    return;
+                }
 
                 if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
                     StillAliveManager.sendHeartbeatAsync(context, "CHARGER_CONNECTED");
@@ -187,18 +197,6 @@ public class YourAccessibilityService extends AccessibilityService {
                         return;
                     }
 
-                    if (batteryPct > 0 && batteryPct <= 5 && !pref.isLowBatteryAlertSent()) {
-                        pref.setLowBatteryAlertSent(true);
-                        Log.w(TAG, "Critical battery (" + batteryPct + "%)! Firing Last-Gasp recovery capture.");
-                        BatteryPullDetector.launchRecoveryAction(
-                                getApplicationContext(),
-                                "LOW_BATTERY_LAST_GASP",
-                                "🪫 LOW BATTERY (" + batteryPct + "%)",
-                                1002
-                        );
-                    }
-
-                    // 5% Last-Chance Alert (<= 5%, discharging, and toggle enabled)
                     if (pref.isLowBatteryAlertEnabled()
                             && batteryPct > 0
                             && batteryPct <= 5
@@ -217,6 +215,7 @@ public class YourAccessibilityService extends AccessibilityService {
         };
 
         IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
@@ -292,7 +291,7 @@ public class YourAccessibilityService extends AccessibilityService {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
                     || keyCode == KeyEvent.KEYCODE_VOLUME_UP
                     || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) {
-                return true; // Block physical volume buttons while siren is active
+                return true;
             }
         }
         return super.onKeyEvent(event);
@@ -361,7 +360,7 @@ public class YourAccessibilityService extends AccessibilityService {
         }
 
         // ====================================================================
-        // STEP B: PREVENT STATUS BAR, NAVIGATION BAR, & POWER MENU ON LOCK SCREEN
+        // STEP B: PREVENT STATUS BAR & POWER MENU ON LOCK SCREEN (WITHOUT SCREEN-OFF LOOP)
         // ====================================================================
         KeyguardManager keyguardManager = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         boolean isSystemLocked = (keyguardManager != null && keyguardManager.isKeyguardLocked());
@@ -373,7 +372,9 @@ public class YourAccessibilityService extends AccessibilityService {
             if (currentPackage.equals(getPackageName())) {
                 return;
             }
-            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+
+            // Do not interfere while the screen is waking up from the power button
+            if (isInWakeGraceWindow()) {
                 return;
             }
 
@@ -383,14 +384,23 @@ public class YourAccessibilityService extends AccessibilityService {
             String lowerPkg = currentPackage.toLowerCase();
             String eventText = extractEventTextLower(event);
 
-            // Always allow dedicated biometric / fingerprint / face services
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && !lowerPkg.contains("systemui")) {
+                return;
+            }
+
             if (lowerPkg.contains("biometric") || lowerPkg.contains("fingerprint")
                     || lowerPkg.contains("face") || lowerPkg.contains("auth")) {
                 return;
             }
 
-            // When NOT in remote Kiosk lockdown, never block Fingerprint / Biometric / Lock Screen unlock UI
-            if (!isKioskActive && isBiometricOrUnlockUi(lowerClass, eventText)) {
+            if (!isKioskActive && (
+                    lowerClass.contains("biometric")
+                            || lowerClass.contains("fingerprint")
+                            || lowerClass.contains("udfps")
+                            || lowerClass.contains("bouncer")
+                            || lowerClass.contains("credential")
+                            || (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && isBiometricOrUnlockUi(lowerClass, eventText))
+            )) {
                 return;
             }
 
@@ -410,13 +420,12 @@ public class YourAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            // 1. Status Bar / Quick Settings Trap
-            if (currentPackage.equals("com.android.systemui")) {
+            // 1. Status Bar / Quick Settings / ColorOS Control Center Trap
+            if (lowerPkg.contains("systemui")) {
                 if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                     String text = event.getText() != null ? event.getText().toString().toLowerCase() : "";
                     String desc = event.getContentDescription() != null ? event.getContentDescription().toString().toLowerCase() : "";
 
-                    // Never intercept clicks on fingerprint / biometric / Gotilo alarm notification
                     if (isBiometricOrUnlockUi(lowerClass, text + " " + desc)
                             || text.contains("gotilo") || desc.contains("gotilo")) {
                         return;
@@ -429,49 +438,36 @@ public class YourAccessibilityService extends AccessibilityService {
                             text.contains("wifi") || text.contains("wi-fi") || text.contains("airplane") ||
                             text.contains("usb") || text.contains("charging")) {
 
-                        performGlobalAction(GLOBAL_ACTION_BACK);
-                        turnOffScreenWithAdmin(isKioskActive);
+                        dismissLockScreenShade();
                         return;
                     }
                 }
 
-                if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        || eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+
                     boolean isQuickSettingsExplicit = lowerClass.contains("quicksettings")
                             || lowerClass.contains("qspanel")
+                            || lowerClass.contains("controlcenter")
+                            || lowerClass.contains("oplusqs")
                             || eventText.contains("quick settings")
-                            || eventText.contains("quick panel");
+                            || eventText.contains("quick panel")
+                            || eventText.contains("control center");
 
-                    boolean isShadeContainer = lowerClass.contains("notificationshade")
-                            || lowerClass.contains("notificationpanel")
-                            || eventText.contains("notification shade");
-
-                    // On Samsung One UI, the normal lock/notification screen lives inside NotificationShade.
-                    // Verify Quick Settings tiles are actually expanded before blocking so Fingerprint stays active.
                     boolean isStatusBarIntrusion = isQuickSettingsExplicit;
-                    if (!isStatusBarIntrusion && isShadeContainer) {
-                        AccessibilityNodeInfo root = getRootInActiveWindow();
-                        if (root != null) {
-                            isStatusBarIntrusion = hasQuickSettingsTiles(root, 0);
-                            root.recycle();
+
+                    if (!isStatusBarIntrusion) {
+                        long now = System.currentTimeMillis();
+                        if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                                && (now - lastLockShadeScanTime) < 250) {
+                            return;
                         }
+                        lastLockShadeScanTime = now;
+                        isStatusBarIntrusion = isQuickSettingsExpanded();
                     }
 
                     if (isStatusBarIntrusion) {
-                        for (int i = 0; i <= 200; i += 40) {
-                            mainHandler.postDelayed(() -> {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-                                }
-                                performGlobalAction(GLOBAL_ACTION_BACK);
-                            }, i);
-                        }
-                        final boolean kioskMode = isKioskActive;
-                        mainHandler.postDelayed(() -> {
-                            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-                            if (km != null && km.isKeyguardLocked()) {
-                                turnOffScreenWithAdmin(kioskMode);
-                            }
-                        }, 250);
+                        dismissLockScreenShade();
                         return;
                     }
                 }
@@ -507,8 +503,10 @@ public class YourAccessibilityService extends AccessibilityService {
 
             if (isPowerMenuIntrusion) {
                 performGlobalAction(GLOBAL_ACTION_BACK);
-                final boolean kioskMode = isKioskActive;
-                mainHandler.postDelayed(() -> turnOffScreenWithAdmin(kioskMode), 50);
+                // Only force screen off during active remote Kiosk lockdown, not normal lock screen
+                if (isKioskActive) {
+                    mainHandler.postDelayed(() -> turnOffScreenWithAdmin(true), 50);
+                }
                 return;
             }
         }
@@ -530,7 +528,6 @@ public class YourAccessibilityService extends AccessibilityService {
 
         // ====================================================================
         // STEP D: MPIN GUARD ON ACCESSIBILITY, ADMIN, APP INFO, DEV OPTIONS & FACTORY RESET
-        //         (Supports Samsung, Vivo/iQOO, Oppo/Realme/OnePlus, Xiaomi, & AOSP)
         // ====================================================================
         if (!isSystemLocked && pref.hasMpin() && !MpinActivity.isSettingsBypassActive()) {
             if (currentPackage.equals(getPackageName())) {
@@ -579,7 +576,7 @@ public class YourAccessibilityService extends AccessibilityService {
         }
 
         // ====================================================================
-        // STEP E: USB TRANSFER BLOCKER (Single-pass, throttled, respects MPIN bypass)
+        // STEP E: USB TRANSFER BLOCKER
         // ====================================================================
         if (!MpinActivity.isSettingsBypassActive() &&
                 (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
@@ -625,52 +622,100 @@ public class YourAccessibilityService extends AccessibilityService {
                 || combined.contains("unlock");
     }
 
-    private boolean hasQuickSettingsTiles(AccessibilityNodeInfo node, int depth) {
-        if (node == null || depth > 7) return false;
+    /**
+     * Collapses the notification/quick-settings shade without turning off the screen.
+     */
+    private void dismissLockScreenShade() {
+        for (int i = 0; i <= 200; i += 40) {
+            mainHandler.postDelayed(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+                }
+                performGlobalAction(GLOBAL_ACTION_BACK);
+            }, i);
+        }
+    }
 
-        if (isQuickSettingsTileText(node.getText()) || isQuickSettingsTileText(node.getContentDescription())) {
-            return true;
+    private boolean isQuickSettingsExpanded() {
+        AccessibilityNodeInfo activeRoot = getRootInActiveWindow();
+        if (activeRoot != null) {
+            java.util.HashSet<String> matchedTiles = new java.util.HashSet<>();
+            collectQuickSettingsTiles(activeRoot, matchedTiles, 0);
+            activeRoot.recycle();
+            if (matchedTiles.size() >= 2) {
+                return true;
+            }
         }
 
-        int childCount = node.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            if (child != null) {
-                boolean found = hasQuickSettingsTiles(child, depth + 1);
-                child.recycle();
-                if (found) return true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
+            if (windows != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo win : windows) {
+                    if (win == null) continue;
+                    AccessibilityNodeInfo root = win.getRoot();
+                    if (root == null) continue;
+                    try {
+                        CharSequence pkg = root.getPackageName();
+                        if (pkg != null && pkg.toString().toLowerCase().contains("systemui")) {
+                            java.util.HashSet<String> matchedTiles = new java.util.HashSet<>();
+                            collectQuickSettingsTiles(root, matchedTiles, 0);
+                            if (matchedTiles.size() >= 2) {
+                                return true;
+                            }
+                        }
+                    } finally {
+                        root.recycle();
+                    }
+                }
             }
         }
         return false;
     }
 
-    private boolean isQuickSettingsTileText(CharSequence cs) {
-        if (cs == null) return false;
-        String lower = cs.toString().toLowerCase();
-        return lower.contains("airplane mode")
-                || lower.contains("flight mode")
-                || lower.contains("mobile data")
-                || lower.contains("wi-fi")
-                || lower.equals("wifi")
-                || lower.contains("mobile hotspot")
-                || lower.contains("quick settings")
-                || lower.contains("bluetooth")
-                || lower.contains("location");
+    private void collectQuickSettingsTiles(AccessibilityNodeInfo node, java.util.Set<String> matched, int depth) {
+        if (node == null || depth > 8 || matched.size() >= 2) return;
+
+        matchQuickSettingsTile(node.getText(), matched);
+        matchQuickSettingsTile(node.getContentDescription(), matched);
+        if (matched.size() >= 2) return;
+
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                collectQuickSettingsTiles(child, matched, depth + 1);
+                child.recycle();
+                if (matched.size() >= 2) return;
+            }
+        }
+    }
+
+    private void matchQuickSettingsTile(CharSequence cs, java.util.Set<String> matched) {
+        if (cs == null) return;
+        String lower = cs.toString().toLowerCase().trim();
+        if (lower.isEmpty() || lower.length() > 40) return;
+
+        if (lower.contains("airplane") || lower.contains("flight mode")) matched.add("airplane");
+        else if (lower.contains("mobile data") || lower.equals("data")) matched.add("data");
+        else if (lower.contains("wi-fi") || lower.equals("wifi")) matched.add("wifi");
+        else if (lower.contains("bluetooth")) matched.add("bluetooth");
+        else if (lower.contains("hotspot")) matched.add("hotspot");
+        else if (lower.contains("location")) matched.add("location");
+        else if (lower.contains("flashlight") || lower.contains("torch")) matched.add("torch");
+        else if (lower.contains("auto-rotate") || lower.contains("auto rotate")) matched.add("rotate");
+        else if (lower.contains("brightness")) matched.add("brightness");
     }
 
     private boolean isProtectedSystemPackage(String lowerPkg) {
         return lowerPkg.equals("com.android.settings")
                 || lowerPkg.contains("packageinstaller")
-                // Samsung
                 || lowerPkg.contains("samsung.android.lool")
                 || lowerPkg.contains("samsung.android.settings")
-                // Vivo / iQOO (Funtouch OS / OriginOS)
                 || lowerPkg.equals("com.iqoo.secure")
                 || lowerPkg.contains("com.vivo.permissionmanager")
                 || lowerPkg.contains("com.vivo.settings")
                 || lowerPkg.contains("com.vivo.appfilter")
                 || lowerPkg.contains("com.vivo.abe")
-                // Oppo / Realme / OnePlus (ColorOS / OxygenOS)
                 || lowerPkg.contains("com.coloros.safecenter")
                 || lowerPkg.contains("com.oplus.safecenter")
                 || lowerPkg.contains("com.oplus.appdetail")
@@ -679,10 +724,8 @@ public class YourAccessibilityService extends AccessibilityService {
                 || lowerPkg.contains("com.oplus.settings")
                 || lowerPkg.contains("com.oppo.settings")
                 || lowerPkg.contains("com.oppo.safe")
-                // Xiaomi / Redmi / Poco (MIUI / HyperOS)
                 || lowerPkg.contains("com.miui.securitycenter")
                 || lowerPkg.contains("com.xiaomi.misettings")
-                // Huawei / Honor
                 || lowerPkg.contains("com.huawei.systemmanager")
                 || lowerPkg.contains("com.hihonor.systemmanager");
     }
@@ -710,9 +753,6 @@ public class YourAccessibilityService extends AccessibilityService {
         mainHandler.postDelayed(guardLaunchFailsafe, 400);
     }
 
-    // ========================================================================
-    // 0ms FAST DETECTORS (NO TREE SCAN)
-    // ========================================================================
     private String detectProtectedFromEventText(AccessibilityEvent event) {
         String combined = extractEventTextLower(event);
         if (combined.isEmpty()) return null;
@@ -775,9 +815,6 @@ public class YourAccessibilityService extends AccessibilityService {
         return sb.toString().toLowerCase();
     }
 
-    // ========================================================================
-    // FALLBACK SINGLE-PASS TREE SCAN
-    // ========================================================================
     private String scanProtectedSettingsTree() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return null;
@@ -923,10 +960,6 @@ public class YourAccessibilityService extends AccessibilityService {
         }
     }
 
-    /**
-     * When forceStrongAuth is false (normal lock screen), uses GLOBAL_ACTION_LOCK_SCREEN first
-     * so Fingerprint/Biometric unlock stays active. Uses Device Admin lockNow() only during Kiosk lockdown.
-     */
     private void turnOffScreenWithAdmin(boolean forceStrongAuth) {
         if (!forceStrongAuth && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)) {

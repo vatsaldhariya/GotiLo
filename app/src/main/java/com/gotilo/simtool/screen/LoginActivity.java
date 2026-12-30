@@ -402,8 +402,11 @@ public class LoginActivity extends AppCompatActivity {
                     }
 
                     long oneYearMs = 365L * 24 * 60 * 60 * 1000;
-                    long expiresAt = (response.body().getUserData() != null && response.body().getUserData().getExpiresAt() != null)
+                    Long serverExpiresAt = (response.body().getUserData() != null)
                             ? response.body().getUserData().getExpiresAt()
+                            : null;
+                    long expiresAt = (serverExpiresAt != null && serverExpiresAt > 0L)
+                            ? serverExpiresAt
                             : (System.currentTimeMillis() + oneYearMs);
                     prefs.saveExpiresAt(expiresAt);
 
@@ -428,7 +431,10 @@ public class LoginActivity extends AppCompatActivity {
                         return;
                     }
 
-                    Toast.makeText(LoginActivity.this, "Login Successful!", Toast.LENGTH_SHORT).show();
+                    String successMsg = !TextUtils.isEmpty(response.body().getMessage())
+                            ? response.body().getMessage()
+                            : "Login Successful!";
+                    Toast.makeText(LoginActivity.this, successMsg, Toast.LENGTH_LONG).show();
                     navigateAfterAuth(prefs);
 
                 } else {
