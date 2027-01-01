@@ -12,6 +12,7 @@ import com.gotilo.simtool.model.SimModel;
 import java.util.HashMap;
 import java.util.Map;
 
+import okhttp3.ResponseBody;
 import retrofit2.Callback;
 
 public class ApiCaller {
@@ -74,6 +75,23 @@ public class ApiCaller {
     ) {
         ChangePasswordModel request = new ChangePasswordModel(uid, newPassword);
         apiService.changePassword(request).enqueue(callback);
+    }
+
+    public void updateFcmToken(
+            String uid,
+            String deviceId,
+            String fcmToken,
+            Callback<ResponseBody> callback
+    ) {
+        Map<String, String> body = new HashMap<>();
+        if (uid != null && !uid.trim().isEmpty()) {
+            body.put("uid", uid.trim());
+        }
+        if (deviceId != null && !deviceId.trim().isEmpty()) {
+            body.put("deviceId", deviceId.trim());
+        }
+        body.put("fcmToken", fcmToken.trim());
+        apiService.updateFcmToken(body).enqueue(callback);
     }
 
     // ==========================================

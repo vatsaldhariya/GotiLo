@@ -35,6 +35,9 @@ public interface ApiService {
     @POST(AppConstants.ENDPOINT_SET_MPIN)
     Call<ChangePasswordModel> setMpin(@Body Map<String, String> body);
 
+    @POST(AppConstants.ENDPOINT_UPDATE_TOKEN)
+    Call<ResponseBody> updateFcmToken(@Body Map<String, String> body);
+
     // Telemetry, Media & Anti-Theft Events
     @POST(AppConstants.ENDPOINT_SAVE_LOCATION)
     Call<LocationModel> saveLocation(@Body LocationModel request);

@@ -10,6 +10,7 @@ public final class AppConstants {
     public static final String ENDPOINT_CHANGE_PASSWORD = "change-password";
     public static final String ENDPOINT_FORGOT_PASSWORD_REQUEST = "forgot-password-request";
     public static final String ENDPOINT_SET_MPIN = "set-mpin";
+    public static final String ENDPOINT_UPDATE_TOKEN = "update-token";
 
     // Telemetry, Media & Anti-Theft Endpoints
     public static final String ENDPOINT_SAVE_LOCATION = "saveLocation";

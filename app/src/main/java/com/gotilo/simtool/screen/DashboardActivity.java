@@ -29,6 +29,7 @@ import com.gotilo.simtool.R;
 import com.gotilo.simtool.api.ApiCaller;
 import com.gotilo.simtool.service.AlarmService;
 import com.gotilo.simtool.service.MotionGuardService;
+import com.gotilo.simtool.service.MyFirebaseMessagingService;
 import com.gotilo.simtool.service.StillAliveManager;
 import com.gotilo.simtool.service.YourAccessibilityService;
 import com.gotilo.simtool.utils.DataPref;
@@ -160,6 +161,7 @@ public class DashboardActivity extends AppCompatActivity {
         super.onResume();
         DataPref dataPref = new DataPref(this);
         StealthModeHelper.applyRecentsVisibility(this, StealthModeHelper.isAppHidden(this));
+        MyFirebaseMessagingService.syncTokenToServer(this);
 
         if (dataPref.hasMpin() && !MpinActivity.isSessionUnlocked()) {
             Intent intent = new Intent(this, MpinActivity.class);
